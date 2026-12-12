@@ -64,8 +64,15 @@ class EquipmentOwnerCapabilities:
     def __post_init__(self) -> None:
         if not str(self.character_id):
             raise ValueError("equipment owner character_id must not be empty")
-        if self.native_element is not None and not self.can_produce_element(
-            self.native_element
+        # Flow changes the element of a Luminance agent's hits, not the
+        # agent's innate element checked by equipment like Feathered Fate.
+        if (
+            self.native_element is not None
+            and not self.can_produce_element(self.native_element)
+            and not (
+                self.native_element is Element.LUMINANCE
+                and self.has_mechanism("remielle-luminance-flare")
+            )
         ):
             raise ValueError("native_element must be supported by owner capabilities")
         if any(not item.strip() for item in self.mechanisms):

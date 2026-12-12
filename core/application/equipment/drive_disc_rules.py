@@ -203,6 +203,8 @@ def compile_reviewed_drive_disc_rules(
     piece_count: int,
     owner: CharacterId,
     capabilities: EquipmentOwnerCapabilities,
+    *,
+    current_operator: CharacterId | None = None,
 ) -> CompiledDriveDiscRules:
     rules: list[CalculationRuleItem] = []
     conditions: list[ScenarioCondition] = []
@@ -1084,7 +1086,16 @@ def compile_reviewed_drive_disc_rules(
             condition_ids=(active,),
         )
     elif family == "feathered-fate":
-        active = condition("panel-buff-active", "谶羽之誓：异常精通增益有效")
+        # The wearer always has the buff while off field. A fresh entry or
+        # operator switch starts the 15 s window for both effects together.
+        gates = ()
+        if current_operator is None or current_operator == owner:
+            active, window = _condition(
+                raw, owner, "panel-buff-active",
+                "谶羽之誓·进场或切为主控后仍在15秒内",
+            )
+            gates = (active,)
+            conditions.append(replace(window, value=True))
         add(
             4,
             "anomaly-proficiency",
@@ -1099,9 +1110,13 @@ def compile_reviewed_drive_disc_rules(
                     50,
                 ),
             ),
-            condition_ids=(active,),
+            condition_ids=gates,
         )
-        luminance = _eligible(piece_count, 4, capabilities, element=Element.LUMINANCE)
+        luminance = (
+            RuleEligibility.ELIGIBLE
+            if piece_count >= 4 and capabilities.native_element is Element.LUMINANCE
+            else RuleEligibility.INELIGIBLE
+        )
         add(
             4,
             "luminance-anomaly",
@@ -1114,11 +1129,12 @@ def compile_reviewed_drive_disc_rules(
                     "luminance-anomaly",
                     CalculationNode.LUMINANCE_ANOMALY_DAMAGE_BONUS,
                     0.15,
+                    target=EffectTarget.TEAM,
                     filters=(DamageSubtypeFilter(DamageSubtype.LUMINANCE),),
                     wearer_damage=True,
                 ),
             ),
-            condition_ids=(active,),
+            condition_ids=gates,
             eligibility=luminance,
         )
     elif family == "monument-of-the-star":

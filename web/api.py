@@ -174,6 +174,7 @@ def preview_drive_discs(payload: dict[str, Any] = Body(default={})) -> JSONRespo
         view = build_registered_drive_disc_editor_view(
             owner,
             tuple(discs),
+            current_operator=payload.get("current_operator"),
             team_character_ids=team_ids,
             condition_context=conditions,
             formation_character_ids=formation_ids,

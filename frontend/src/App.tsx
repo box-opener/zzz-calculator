@@ -875,6 +875,13 @@ function App() {
         frostbiteConditionId,
         explicitConditionValuesRef.current,
       );
+      // Old drafts may contain an implicit false from the previous default.
+      // Keep an explicit expiry while staying on field, reset on fresh entry.
+      const windowId = `condition:drive-disc:34100:owner:${normalizedOperator.replace(":", "_")}:panel-buff-active`;
+      if (normalizedOperator !== currentOperatorId || !(windowId in explicitConditionValuesRef.current)) {
+        delete previewConditionSource[windowId];
+        delete explicitConditionValuesRef.current[windowId];
+      }
       const nextEditorViews = await Promise.all(
         normalizedTeam.map((owner) => jsonRequest<EditorView>("/api/v1/definitions/preview", {
           method: "POST",
@@ -921,6 +928,7 @@ function App() {
             method: "POST",
             body: JSON.stringify({
               equipped_character_id: owner,
+              current_operator: normalizedOperator,
               team_character_ids: normalizedTeam,
               formation_character_ids: normalizedTeam,
               discs: driveDiscSource[owner] ?? [],
@@ -2006,6 +2014,13 @@ function App() {
           <details className="rule-disclosure"><summary>技能与装备规则 <small>{allRules.length} 项</small></summary><div className="rule-list">{allRules.map((rule) => <div className={`rule-row ${rule.availability !== "available" ? "disabled" : ""}`} key={rule.rule_id}><div className="rule-description">
               <strong>{rule.label}</strong>
               <small>{rule.source_label !== rule.label && rule.source_label + " · "}{rule.eligibility === "ineligible" ? "适用条件未满足" : rule.availability === "available" ? "可用" : "条件未满足"}</small>
+              {rule.rule_id.startsWith("rule:drive-disc:34100:") && <small>
+                {rule.eligibility === "ineligible"
+                  ? (rule.rule_id.endsWith(":luminance-anomaly") ? "需要四件套，且装备者自身为流明属性" : "需要装备四件套")
+                  : rule.condition_ids.length === 0 ? "后台持续生效"
+                  : rule.availability === "available" ? "进场或切为主控后 15 秒内"
+                  : "请在角色状态中开启「谶羽之誓·进场或切为主控后仍在15秒内」"}
+              </small>}
               {rule.modifiers?.map((m,i) => <div className="rule-value" key={i}>{ruleModifierSummary(m, stacks[rule.rule_id] ?? rule.stack.default,
                 allParameters.find(p=>p.parameter_id===m.parameter_id)?.label,
                 characters.find(c=>c.character_id===m.source_character_id)?.display_name)}</div>)}

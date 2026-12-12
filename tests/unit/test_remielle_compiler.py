@@ -991,3 +991,88 @@ def test_mutation_coefficients_combine_base_multiplier_and_additive_bonuses() ->
     assert mutated.record.weighted_anomaly_effect_strength.value == pytest.approx(
         ordinary.record.weighted_anomaly_effect_strength.value * 1.40
     )
+
+
+def _feathered_fate_discs():
+    return [
+        {
+            "slot": slot,
+            "set_id": "drive-disc:34100",
+            "main_stat": main,
+            "substats": [
+                {"stat": stat, "roll_count": 2}
+                for stat in (
+                    "attack-percent" if slot == 2 else "attack-flat",
+                    "crit-rate", "crit-damage", "penetration-flat",
+                )
+            ],
+        }
+        for slot, main in enumerate(
+            ("hp-flat", "attack-flat", "defense-flat", "attack-percent"), 1
+        )
+    ]
+
+
+def test_feathered_fate_checks_agent_not_flow_and_only_buffs_flare():
+    owner = str(REMIELLE_ID)
+    teammate = "character:1641"
+    team = (owner, teammate)
+    discs = _feathered_fate_discs()
+    caps = equipment_capabilities_for_scene(REMIELLE_ID, team, team)
+    assert caps.native_element is Element.LUMINANCE
+    assert caps.possible_elements == frozenset({Element.FIRE})
+    api = TestClient(app)
+    def preview(wearer, operator, pieces=4):
+        response = api.post("/api/v1/drive-discs/preview", json={
+            "equipped_character_id": wearer,
+            "team_character_ids": team,
+            "formation_character_ids": team,
+            "current_operator": operator,
+            "discs": discs[:pieces],
+        })
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    view = preview(owner, owner)
+    assert len(view["rule_items"]) == 2
+    assert all(rule["enabled_by_default"] and rule["toggleable"] for rule in view["rule_items"])
+    window, = view["scenario_conditions"]
+    assert window["value"] and window["editable"]
+    assert all(not r["toggleable"] for r in preview(owner, owner, 3)["rule_items"])
+    other = preview(teammate, teammate)
+    assert [r["toggleable"] for r in other["rule_items"]] == [True, False]
+    payload = _rem_payload(
+        team=team, formation=team, move_entry_id="move-entry:character:1581:basic-vertical-rainbow",
+        source_slots=[{"slot_id": "slot-1", "kind": "ordinary-anomaly", "source_character_id": teammate}],
+        enabled_rules=tuple(r["rule_id"] for r in view["rule_items"]),
+    )
+    payload["character_builds"][owner]["drive_discs"] = discs
+
+    def calculate():
+        response = api.post("/api/v1/moves/calculate", json=payload)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["totals"]["expected"]["complete"]
+        return result
+
+    active = calculate()
+    payload["condition_values"][window["condition_id"]] = False
+    expired = calculate()
+    def proficiency(result):
+        return next(s["stats"]["anomaly_proficiency"] for s in result["resolved_character_snapshots"]
+                    if s["character_id"] == owner)
+    assert proficiency(active) - proficiency(expired) == pytest.approx(50)
+    direct, flare = active["events"]
+    assert direct["element"] == flare["element"] == "fire"
+    assert direct["modes"]["expected"]["value"] == expired["events"][0]["modes"]["expected"]["value"]
+    assert flare["modes"]["expected"]["value"] == pytest.approx(
+        expired["events"][1]["modes"]["expected"]["value"] * 1.15
+    )
+
+    off_field = preview(owner, teammate)
+    assert all(r["toggleable"] and not r["condition_ids"] for r in off_field["rule_items"])
+    payload.update(primary_character_id=teammate, supporting_character_ids=[owner],
+                   team_character_ids=[teammate, owner], condition_values={},
+                   move_entry_id="move-entry:character:1641:1641001")
+    payload.pop("luminance_source_slots")
+    assert proficiency(calculate()) == proficiency(active)

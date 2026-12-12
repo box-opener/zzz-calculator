@@ -312,6 +312,7 @@ def calculate_payload(
 
     build_records = _build_records(
         view_request.character_builds, definitions,
+        current_operator=current_operator,
         enabled_rules=payload.get("enabled_rule_item_ids"),
         substat_increment=substat_increment,
     )
@@ -2050,7 +2051,8 @@ def _parse_drive_discs(raw_value: object) -> tuple[EquippedDriveDisc, ...]:
 def _build_records(
     builds: tuple[CharacterBuildInput, ...],
     definitions: tuple[CharacterCalculationDefinition, ...],
-    *, enabled_rules=None, substat_increment: tuple[str, DriveDiscStatKey] | None = None,
+    *, current_operator: CharacterId | None = None, enabled_rules=None,
+    substat_increment: tuple[str, DriveDiscStatKey] | None = None,
 ) -> tuple[_BuiltCharacterRecord, ...]:
     records = []
     definitions_by_character = {
@@ -2137,6 +2139,7 @@ def _build_records(
         if build.drive_discs:
             drive = compile_drive_discs(
                 DriveDiscBuildInput(character_id, build.drive_discs),
+                current_operator=current_operator,
                 owner_capabilities=equipment_capabilities_for_definition(
                     definitions_by_character[character_id]
                 ),

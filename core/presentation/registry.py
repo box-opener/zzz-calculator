@@ -5084,6 +5084,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         equipment_capabilities=EquipmentOwnerCapabilities(
             character_id=REMIELLE_ID,
             role=CharacterRole.ANOMALY,
+            native_element=Element.LUMINANCE,
             possible_elements=frozenset({Element.LUMINANCE}),
             skill_groups=frozenset(SkillGroup),
             damage_tags=frozenset(DamageTag),
@@ -8143,19 +8144,23 @@ def build_registered_drive_disc_editor_view(
     discs: Sequence[Mapping[str, object]],
     *,
     team_character_ids: Sequence[str | CharacterId] = (),
+    current_operator: str | CharacterId | None = None,
     condition_context: Mapping[str, bool | None] | None = None,
     formation_character_ids: Sequence[str | CharacterId] | None = None,
 ):
     """Build an owner-qualified editor view for one six-slot configuration."""
 
     owner = CharacterId(str(equipped_character_id))
-    registration = registration_for(owner)
+    operator = owner if current_operator is None else CharacterId(str(current_operator))
     team_ids = tuple(CharacterId(str(item)) for item in team_character_ids) or (owner,)
     if owner not in team_ids or len(set(team_ids)) != len(team_ids):
         raise ValueError("Drive Disc owner must belong to a unique active team")
+    if operator not in team_ids:
+        raise ValueError("current_operator must belong to the active team")
     parsed = _parse_drive_disc_inputs(discs)
     resolution = compile_drive_discs(
         DriveDiscBuildInput(owner, parsed),
+        current_operator=operator,
         owner_capabilities=equipment_capabilities_for_scene(
             owner,
             team_ids,
@@ -8181,7 +8186,7 @@ def build_registered_drive_disc_editor_view(
     )
     scenario = CalculationScenario(
         scenario_id="drive-disc-preview",
-        current_operator=owner,
+        current_operator=operator,
         conditions=conditions,
     )
     from .assembler import build_drive_disc_editor_view
