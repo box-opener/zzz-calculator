@@ -50,7 +50,6 @@ from core.types import (
     SnapshotRule,
     Unresolved,
     UnresolvedReason,
-    UnresolvedSharpExplosionDamageEvent,
 )
 
 
@@ -551,13 +550,9 @@ def test_router_distinguishes_missing_calculator_from_missing_data() -> None:
         target_enemy=EnemyId("enemy:router"),
         created_at=0.0,
     ).event
-    unsupported_event = UnresolvedSharpExplosionDamageEvent(
-        metadata=direct_event.metadata,
-        unresolved=Unresolved(
-            reason=UnresolvedReason.NOT_IMPLEMENTED_IN_SPEC,
-            notes="sharp explosion is not implemented",
-        ),
-    )
+    from types import SimpleNamespace
+    unsupported_event = SimpleNamespace(metadata=direct_event.metadata,
+                                        damage_type=SimpleNamespace(value="unknown"))
     result = CalculationRouter().calculate(unsupported_event, None)  # type: ignore[arg-type]
     assert result.status is EventCalculationStatus.UNSUPPORTED_CALCULATOR
     assert result.result is None

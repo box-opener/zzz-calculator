@@ -58,6 +58,7 @@ class LuminanceDamageCalculator:
                 LuminanceDamageEvent,
                 "LuminanceDamageCalculator",
             )
+            source_trace = record.anomaly_effect_strength_trace
             effect_strength_source = record.weighted_anomaly_effect_strength
             source_penetration_rate = record.penetration_rate
             source_penetration_flat = record.penetration_flat

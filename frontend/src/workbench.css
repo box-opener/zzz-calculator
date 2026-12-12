@@ -392,3 +392,19 @@ h3 { font-size:13px; }
 }
 @media(max-width:380px) { .drive-disc-grid { grid-template-columns:1fr; } .disc-tile { min-height:240px; } .combat-workbench .app-logo { width:162px; } .workbench-tabs { gap:8px; padding:0 10px; } .workbench-tabs button { font-size:10px; } .sidebar-panel .live-panel-secondary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .dialog-body .library-results { grid-template-columns:1fr; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; transition:none!important; } }
+
+html, body { overscroll-behavior-y:none; }
+.rule-description { flex:1; min-width:0; display:grid; gap:5px; overflow-wrap:anywhere; }
+.rule-description details { font-size:11px; color:var(--muted); }
+.rule-description summary { cursor:pointer; }
+.rule-description p { white-space:pre-line; line-height:1.7; margin:7px 0 0; }
+.rule-value { color:var(--accent-bright); font-size:12px; line-height:1.5; font-variant-numeric:tabular-nums; }
+.rule-row.disabled { opacity:.74; }
+.import-slot { margin:0 0 14px; width:100%; }
+.wind-query,.prism-control { display:grid; gap:10px; margin:12px 0; padding:12px; background:var(--surface-soft); border-radius:9px; border:1px solid var(--border); font-size:12px; }
+.wind-query small,.prism-control small { color:var(--muted); line-height:1.6; }
+.wind-query select { width:100%; min-width:0; }
+.wind-query summary { cursor:pointer; font-weight:600; }
+.wind-candidate { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding-top:10px; font-variant-numeric:tabular-nums; }
+.wind-candidate span { color:var(--muted); }
+.wind-candidate b { color:var(--accent-bright); }

@@ -231,6 +231,20 @@ def calculate_payload(
     definitions = _compile_definitions(payload)
     definitions = _apply_soldier0_anby_potential_identity(definitions, payload)
     definitions = _without_static_vivian_blossom_placeholder(definitions)
+    turbulence_mode = payload.get("turbulence_mode", "auto")
+    if turbulence_mode not in ("auto", "full", "remaining"):
+        raise ValueError("未知的乱流触发顺序")
+    if turbulence_mode != "auto":
+        # Both trigger orders are valid. The Wind-second branch cannot
+        # require the target to have already been Weathered.
+        definitions = tuple(
+            replace(d, rule_items=tuple(
+                replace(rule, condition_ids=())
+                if rule.rule_id == "rule:character:1561:core:wind-triggered-turbulence-candidate"
+                else rule for rule in d.rule_items
+            )) if d.character_id == "character:1561" else d
+            for d in definitions
+        )
     endgame_scene = None
     if payload.get('endgame_selection') is not None:
         from core.presentation.endgame import resolve_selection
@@ -408,6 +422,26 @@ def calculate_payload(
             LuminanceFlareDamageEventTemplate,
         )
     )
+    remaining_seconds = None
+    if turbulence_mode != "auto" and (
+        selected_move is None or selected_move.main_damage_event.damage_type != DamageType.DISORDER
+        or selected_move.main_damage_event.element is None
+        or not any(d.base_element == Element.WIND for d in definitions)
+    ):
+        raise ValueError("乱流需要非风属性的普通紊乱入口和风属性队员")
+    if selected_move and selected_move.main_damage_event.damage_type == DamageType.DISORDER:
+        raw_seconds = payload.get("turbulence_remaining_seconds")
+        if turbulence_mode == "remaining" and raw_seconds is not None:
+            if isinstance(raw_seconds, bool) or not isinstance(raw_seconds, (float, int)):
+                raise ValueError("请填写乱流剩余秒数")
+            remaining_seconds = float(raw_seconds)
+        elif turbulence_mode != "full":
+            parameter_id = selected_move.multiplier_variants[0].parameter_value_id
+            if parameter_id is not None and parameter_id in payload.get("parameter_values", {}):
+                parameter = next(p for p in scenario.parameters if p.parameter_id == parameter_id)
+                if parameter.value is not None:
+                    units = 2 if "半秒" in parameter.label + parameter.original_text else 1
+                    remaining_seconds = parameter.value / units
     remielle_flare_child_entry_id = REMIELLE_FLARE_PARENT_TO_ENTRY.get(move_entry_id)
     source_choices = (
         view_request.luminance_source_slots
@@ -427,6 +461,7 @@ def calculate_payload(
                 definition=primary,
                 supporting_definitions=definitions[1:],
                 move_entry_id=MoveEntryId(request_entry_id),
+                turbulence_remaining_seconds=remaining_seconds,
                 scenario=scenario,
                 battle_state_id=BattleStateId(
                     str(payload.get("battle_state_id", "battle:ui"))
@@ -489,6 +524,8 @@ def calculate_payload(
             move_entry_id=MoveEntryId(move_entry_id),
             crit_display_mode=mode,
         )
+    if turbulence_mode != "auto" and not executions[CritDisplayMode.EXPECTED].turbulence_candidates:
+        raise ValueError("未生成乱流，请检查风属性角色的乱流规则与异常记录")
     source_labels = {
         str(rule.rule_id): rule.display_name
         for definition in definitions

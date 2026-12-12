@@ -15,3 +15,17 @@ describe("calculation display formatting", () => {
     expect(calculationNodeLabel("unknown.node")).toBe("unknown.node");
   });
 });
+
+import { readRuleLabel, cleanRuleText, ruleModifierSummary } from "./calculationDisplay";
+it("labels anomaly subtypes, reading phases, and per-stack modifiers", () => {
+  expect(calculationNodeLabel("anomaly.luminance.flare-ap-contribution")).toBe("耀变精通附加倍率");
+  expect(calculationNodeLabel("anomaly.discharge.total-multiplier")).toBe("异放结算倍率");
+  expect(calculationNodeLabel("anomaly.turbulence.total-multiplier")).toBe("乱流结算倍率");
+  expect(readRuleLabel("settlement")).toBe("结算时读取");
+  expect(cleanRuleText("<color=#FFAA22>加成</color>")).toBe("加成");
+  const value = ruleModifierSummary({ node: "damage.normal-bonus", operation: "add", value:.08,
+    source_node:null,source_character_id:null,parameter_id:null,coefficient:null,base:null,
+    threshold:null,step:null,cap:null }, 3);
+  expect(value).toContain("+24%");
+  expect(value).toContain("每层 8% × 3");
+});

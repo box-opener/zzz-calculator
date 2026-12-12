@@ -519,3 +519,15 @@ def test_team_other_panel_target_excludes_effect_owner() -> None:
     snapshots = {item.character_id: item.settlement_stats for item in result.character_snapshots}
     assert snapshots[owner].attack == Resolved(1000.0)
     assert snapshots[teammate].attack == Resolved(1150.0)
+
+
+def test_chinese_breakdown_labels_cover_every_formal_node_and_snapshot_rule():
+    from pathlib import Path
+    import re
+    from core.types import CalculationNode, SnapshotRule
+
+    labels = (Path(__file__).parents[2] / "frontend/src/state/calculationDisplay.ts").read_text(encoding="utf-8")
+    for node in CalculationNode:
+        assert re.search(r'"' + re.escape(node.value) + r'":\s*"[\u4e00-\u9fff]', labels), node
+    for rule in SnapshotRule:
+        assert re.search(r'\b' + re.escape(rule.value) + r'"?:\s*"[\u4e00-\u9fff]', labels), rule

@@ -1121,6 +1121,36 @@ def compile_reviewed_drive_disc_rules(
             condition_ids=(active,),
             eligibility=luminance,
         )
+    elif family == "monument-of-the-star":
+        add(4, "crit-rate", "暴击率", (
+            _effect(raw, owner, four_source, "crit-rate",
+                    CalculationNode.CHARACTER_CURRENT_CRIT_RATE, 0.12),
+        ))
+        add(4, "fire-sharp", "火属性锐化伤害无视防御", (
+            _effect(raw, owner, four_source, "fire-sharp",
+                    CalculationNode.DAMAGE_DEFENSE_IGNORE, 0.20,
+                    target=EffectTarget.TEAM, wearer_damage=True,
+                    filters=(element_scope_filter(Element.FIRE),
+                             DamageTypeFilter(DamageType.SHARPENED))),
+        ), eligibility=_eligible(piece_count, 4, capabilities,
+                                 role=CharacterRole.VANGUARD, element=Element.FIRE))
+    elif family == "bloodwing-nocturne":
+        add(4, "crit-damage", "暴击伤害与失衡值", (
+            _effect(raw, owner, four_source, "crit-damage",
+                    CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE, 0.30),
+            _effect(raw, owner, four_source, "daze",
+                    CalculationNode.DAZE_OUTGOING_BONUS, 0.05, wearer_damage=True),
+        ))
+        active = condition("active", "赤翼夜曲·强化特殊技或连携技触发的25秒增益有效")
+        add(4, "team-sharp", "击破装备者暴击率≥50%时全队锐化增伤", (
+            _effect(raw, owner, four_source, "team-sharp",
+                    CalculationNode.SHARP_DAMAGE_BONUS, 0.08, target=EffectTarget.TEAM,
+                    filters=(DamageTypeFilter(DamageType.SHARPENED),),
+                    condition=PanelStatThresholdCondition(
+                        owner, CalculationNode.CHARACTER_CURRENT_CRIT_RATE, 0.50)),
+        ), condition_ids=(active,), non_stacking=True,
+            eligibility=_eligible(piece_count, 4, capabilities, role=CharacterRole.STUN,
+                                  any_tags=(DamageTag.EX_SPECIAL_ATTACK, DamageTag.CHAIN_ATTACK)))
     elif family == "thorned-rose":
         add(
             4,

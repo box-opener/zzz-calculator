@@ -375,3 +375,100 @@ def test_sharp_signature_and_robin_use_separate_bonus_and_crit_regions():
         0.513 + 0.2 + 0.4
     )
     assert nodes(result)["resistance.damage-ignore"] == pytest.approx(0.30)
+
+
+def test_turbulence_orders_remaining_time_and_two_candidates():
+    p = request([1641, 1621, 1631], "disorder", params={"1641:remaining": 4})
+    result = run(p)
+    assert nodes(result)["anomaly.turbulence.total-multiplier"] == 13
+    choices = result["turbulence_candidates"]
+    assert {c["trigger_id"] for c in choices} == {"character:1621", "character:1631"}
+    assert sum(c["selected"] for c in choices) == 1
+    assert result["totals"]["expected"]["value"] == max(c["value"] for c in choices)
+    assert result["events"][0]["modes"]["expected"]["anomaly_effect_strength_trace"]
+    p.update(turbulence_mode="full")
+    assert nodes(run(p))["anomaly.turbulence.total-multiplier"] == 19
+    p.update(turbulence_mode="remaining", turbulence_remaining_seconds=4.5)
+    assert nodes(run(p))["anomaly.turbulence.total-multiplier"] == 13.5
+    p["turbulence_remaining_seconds"] = 11
+    with pytest.raises(ValueError, match="剩余时间"):
+        calculate_payload(p)
+
+
+def test_velina_as_second_trigger_without_a_previous_weathering_state():
+    p = request([1641, 1561, 1621], "disorder")
+    p.update(turbulence_mode="remaining", turbulence_remaining_seconds=4.5)
+    result = run(p)
+    choices = {c["trigger_id"]: c for c in result["turbulence_candidates"]}
+    assert choices["character:1561"]["multiplier"] == 15
+    assert choices["character:1561"]["selected"]
+    assert choices["character:1621"]["multiplier"] == 13.5
+    assert (
+        len([e for e in result["events"] if e["damage_subtype"] == "turbulence"]) == 1
+    )
+
+
+def test_remielle_prism_on_ordinary_and_special_flare():
+    p = request([1581, 1641], "basic-vertical-rainbow", cinema=2)
+    p["luminance_source_slots"] = [
+        dict(
+            slot_id="slot-1",
+            kind="ordinary-anomaly",
+            source_character_id="character:1641",
+        ),
+        dict(
+            slot_id="slot-2", kind="special-entry", source_character_id="character:1581"
+        ),
+    ]
+    normal = run(p)
+    p["condition_values"]["condition:remielle:enemy-prism-active"] = True
+    enhanced = run(p)
+    assert nodes(enhanced)["defense.damage-ignore"] == 0
+    for i in (1, 2):
+        assert nodes(normal, i)["defense.damage-ignore"] == 0
+        assert nodes(enhanced, i)["defense.damage-ignore"] == pytest.approx(0.15)
+        assert enhanced["events"][i]["modes"]["expected"][
+            "anomaly_effect_strength_trace"
+        ]
+    p = request([1641, 1581], "1641005", cinema=2, active=["1641:target-has-anomaly"])
+    assert run(p)["events"][1]["modes"]["expected"]["anomaly_effect_strength_trace"]
+
+
+def test_release_discs_full_build_and_stun_wearer_threshold():
+    from core.presentation.registry import build_registered_drive_disc_editor_view
+
+    p = request([1601, 1621], "1601001", weapon=True)
+    for who, set_id in (("character:1601", 34300), ("character:1621", 34400)):
+        discs = []
+        for slot, main in enumerate(
+            ["hp-flat", "attack-flat", "defense-flat", "attack-percent"], 1
+        ):
+            substats = [
+                "attack-percent" if slot == 2 else "attack-flat",
+                "crit-rate",
+                "crit-damage",
+                "penetration-flat",
+            ]
+            discs.append(
+                dict(
+                    slot=slot,
+                    set_id=f"drive-disc:{set_id}",
+                    main_stat=main,
+                    substats=[dict(stat=stat, roll_count=2) for stat in substats],
+                )
+            )
+        p["character_builds"][who]["drive_discs"] = discs
+        view = build_registered_drive_disc_editor_view(
+            who, team_character_ids=p["team_character_ids"], discs=discs
+        )
+        assert all(rule.original_text and rule.modifiers for rule in view.rule_items)
+        p["enabled_rule_item_ids"].extend(rule.rule_id for rule in view.rule_items)
+        p["condition_values"].update(
+            {c.condition_id: True for c in view.scenario_conditions}
+        )
+    result = run(p)
+    assert nodes(result)["defense.damage-ignore"] == pytest.approx(0.4)
+    assert nodes(result)["sharpened.damage-region"] == pytest.approx(1.08)
+    assert stats(result, 1)["crit_damage"] == pytest.approx(0.5 + 0.384 + 0.30)
+    p["enabled_rule_item_ids"].remove("rule:wengine:14162:owner:1621:crit-rate")
+    assert nodes(run(p))["sharpened.damage-region"] == pytest.approx(1.0)

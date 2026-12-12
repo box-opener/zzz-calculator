@@ -1,3 +1,4 @@
+import { calculationNodeLabel } from "../state/calculationDisplay";
 export type TraceDiagnostic = {
   message: string;
   blocking?: boolean;
@@ -263,7 +264,7 @@ export function EventTraceDetails({
 
   return (
     <div className="application-trace">
-      <p className="eyebrow">RULE / EFFECT TRACE</p>
+      <p className="eyebrow">规则与效果明细</p>
       {activeConditions.length > 0 && (
         <div className="trace-context-row">
           <span>场景状态</span>
@@ -277,29 +278,28 @@ export function EventTraceDetails({
           {match.condition_summary.length > 0 && <small className="trace-condition-summary">条件：{match.condition_summary.join(" · ")}</small>}
           {match.effects.map((effect) => (
             <div className="trace-effect-row" key={effect.effect_id}>
-              <span>↳ {effect.source_label ?? effect.effect_id}</span>
+              <span>↳ {effect.source_label ?? "规则效果"}</span>
               <small className={`trace-status trace-status-${effect.status}`}>{statusLabel(effect.status)}</small>
               <TraceDiagnosticList diagnostics={effect.diagnostics ?? []} />
             </div>
           ))}
           <TraceDiagnosticList diagnostics={match.diagnostics} />
           {match.status === "not-matched" && match.effects.length > 0 && match.diagnostics.length === 0 && (
-            <small className="trace-explanation">当前事件未满足该 Rule 的效果筛选条件。</small>
+            <small className="trace-explanation">当前事件未满足该规则的效果筛选条件。</small>
           )}
         </div>
-      )) : <p className="trace-empty">当前事件没有可展示的已启用 Rule。</p>}
+      )) : <p className="trace-empty">当前事件没有可展示的已启用规则。</p>}
       {guaranteedCritEffects.map((item) => (
-        <div className="trace-match trace-modifier-row" key={item.effectId}>
+        <div className="trace-match trace-modifier-row" key={item.effectId} data-rule-id={item.ruleId} data-effect-id={item.effectId}>
           <strong>保证暴击</strong>
-          <span>{item.effectLabel ?? item.effectId}</span>
-          <small>{item.ruleLabel ?? item.ruleId ?? "来源未标注"} · {item.ruleId ?? "Rule 未标注"}</small>
-          <small>{item.effectId}</small>
+          <span>{item.effectLabel ?? "保证暴击效果"}</span>
+          <small>{item.ruleLabel ?? "规则来源未标注"}</small>
         </div>
       ))}
       {modifiers.map((modifier) => (
         <div className="trace-match trace-modifier-row" key={modifier.effect_id}>
-          <strong className={isEquipmentSource(modifier.source_type) ? "equipment-source" : undefined}>{modifier.source_label ?? modifier.effect_id}</strong>
-          <span>{modifier.modifier_path}</span>
+          <strong className={isEquipmentSource(modifier.source_type) ? "equipment-source" : undefined}>{modifier.source_label ?? calculationNodeLabel(modifier.modifier_path)}</strong>
+          <span>{calculationNodeLabel(modifier.modifier_path)}</span>
           <small>{formatNumber(modifier.value)}</small>
         </div>
       ))}

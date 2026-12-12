@@ -7,6 +7,7 @@ from dataclasses import replace
 import re
 
 from core.types import (
+    AnyFilter,
     CalculationNode,
     CharacterId,
     CharacterRole,
@@ -482,8 +483,8 @@ def compile_remielle(
         ),
         _condition(
             ENEMY_PRISM_ACTIVE,
-            "目标当前带有幻色效果",
-            "影画2对幻色目标的防御力无视仅在该状态当前有效时匹配。",
+            "幻色生效或消失后8秒内",
+            core.extra_ability_description + "\n" + raw_record.mindscapes[1].description,
         ),
     )
 
@@ -607,9 +608,9 @@ def compile_remielle(
     cinema2_rule = _rule(
         "cinema2:team-anomaly-defense-ignore-on-prism",
         cinema2_source,
-        "影画2：幻色目标受到异常角色的属性异常伤害时无视防御",
+        "影画2·幻色期间及消失后8秒，异常角色的异常伤害无视15%防御",
         cinema2.description,
-        cinema2_eligibility,
+        cinema2_eligibility if config.additional_ability_eligible else RuleEligibility.INELIGIBLE,
         condition_ids=(ENEMY_PRISM_ACTIVE,),
         effects=(
             _modifier(
@@ -621,7 +622,10 @@ def compile_remielle(
                 filters=(
                     CharacterRoleFilter(CharacterRole.ANOMALY),
                     DamageTypeFilter(DamageType.ANOMALY),
-                    DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY),
+                    AnyFilter((
+                        DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY),
+                        DamageSubtypeFilter(DamageSubtype.LUMINANCE),
+                    )),
                 ),
             ),
         ),

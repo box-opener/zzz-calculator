@@ -7,6 +7,8 @@ to stable JSON-shaped presentation data.
 
 from __future__ import annotations
 
+from core.application.execution.contracts import TurbulenceCandidate
+
 from dataclasses import dataclass
 
 from core.application.execution.contracts import DamageEventExecutionTrace
@@ -202,6 +204,7 @@ class CalculationView:
     diagnostics: tuple[DiagnosticView, ...]
     display_modes: tuple[str, ...] = ("non-crit", "expected", "full-crit")
     panel_source_results: tuple[PanelSourceResultView, ...] = ()
+    turbulence_candidates: tuple[TurbulenceCandidate, ...] = ()
 
 
 MoveCalculationView = CalculationView

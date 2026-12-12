@@ -78,12 +78,12 @@ def _stats() -> CharacterStats:
     )
 
 
-def test_frozen_catalog_and_review_manifest_cover_all_thirty_sets() -> None:
-    assert len(DRIVE_DISC_SET_IDS) == 30
+def test_frozen_catalog_and_review_manifest_cover_all_sets() -> None:
+    assert len(DRIVE_DISC_SET_IDS) == 32
     assert set(DRIVE_DISC_SET_IDS) == set(DRIVE_DISC_REVIEWED_MAPPINGS)
     for set_id in DRIVE_DISC_SET_IDS:
         raw = load_drive_disc_raw_record(stable_set_id(set_id))
-        assert raw.source_version == SOURCE_VERSION == "3.2.4+18409985"
+        assert raw.source_version == ("3.4" if set_id in {"34300", "34400"} else SOURCE_VERSION)
         assert raw.two_piece_text
         assert raw.four_piece_text
         assert raw.icon.endswith(".png")

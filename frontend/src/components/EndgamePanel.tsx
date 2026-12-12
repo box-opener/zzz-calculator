@@ -8,10 +8,11 @@ async function request<T>(url:string, options:RequestInit={}):Promise<T> {
   if (!response.ok) throw new Error(value.diagnostics?.[0]?.message ?? '终局数据读取失败');
   return value;
 }
-type Props={mode:EndgameMode;teamPayload:Record<string,unknown>;enemyOverrides:EnemyOverrides;
+type Props={initialSelection?:EndgameSelection|null;mode:EndgameMode;teamPayload:Record<string,unknown>;enemyOverrides:EnemyOverrides;
   onChange:(selection:EndgameSelection|null,editor:EndgameEditor|null)=>void};
 
-export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:Props) {
+export default function EndgamePanel({initialSelection,mode,teamPayload,enemyOverrides,onChange}:Props) {
+  const restored=useRef(initialSelection?.mode===mode ? initialSelection : null);
   const [seasons,setSeasons]=useState<EndgameSeason[]>([]);
   const [seasonId,setSeasonId]=useState('');
   const [detail,setDetail]=useState<EndgameDetail|null>(null);
@@ -31,7 +32,7 @@ export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:
   useEffect(()=>{
     const controller=new AbortController();setIssue('');setSeasons([]);setSeasonId('');setDetail(null);setSelection(null);notify.current(null,null);
     request<{seasons:EndgameSeason[]}>(`/api/v1/endgame/seasons?mode=${mode}`,{signal:controller.signal})
-      .then(data=>{setSeasons(data.seasons);setSeasonId(defaultSeason(data.seasons));})
+      .then(data=>{setSeasons(data.seasons);setSeasonId(data.seasons.some(s=>s.season_id===restored.current?.season_id && restored.current.mode===mode) ? restored.current!.season_id : defaultSeason(data.seasons));})
       .catch(e=>{if(!controller.signal.aborted)setIssue(e.message);});
     return ()=>controller.abort();
   },[mode]);
@@ -42,7 +43,7 @@ export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:
       .then(data=>{
         const pending=imported.current;
         if(pending && pending.selection.season_id===seasonId && pending.snapshot_sha256!==data.snapshot_sha256)throw new Error('场景快照摘要与当前数据不同，无法保证重现');
-        setDetail(data);setSelection(pending?.selection.season_id===seasonId?pending.selection:selectStage(data));imported.current=null;
+        setDetail(data);setSelection(pending?.selection.season_id===seasonId?pending.selection:restored.current?.season_id===seasonId && restored.current.mode===mode ? restored.current : selectStage(data));restored.current=null;imported.current=null;
       }).catch(e=>{if(!controller.signal.aborted)setIssue(e.message);})
       .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return ()=>controller.abort();

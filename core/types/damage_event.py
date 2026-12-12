@@ -438,16 +438,6 @@ class PenetrationDamageEvent:
     damage_subtype: None = field(default=None, init=False)
 
 
-@dataclass(frozen=True, slots=True)
-class UnresolvedSharpExplosionDamageEvent:
-    metadata: DamageEventMetadata
-    unresolved: Unresolved
-    damage_type: Literal[DamageType.SHARP_EXPLOSION] = field(
-        default=DamageType.SHARP_EXPLOSION, init=False
-    )
-    damage_subtype: None = field(default=None, init=False)
-
-
 DamageEvent: TypeAlias = (
     DirectDamageEvent
     | SettledAnomalyDamageEvent
@@ -461,5 +451,4 @@ DamageEvent: TypeAlias = (
     | PolarDisorderDamageEvent
     | PenetrationDamageEvent
     | SharpenedDamageEvent
-    | UnresolvedSharpExplosionDamageEvent
 )

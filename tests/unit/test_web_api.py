@@ -1624,15 +1624,15 @@ def test_wengine_catalog_exposes_the_reviewed_wengine_validation_set() -> None:
     }
 
 
-def test_drive_disc_catalog_and_editor_cover_the_frozen_thirty_sets() -> None:
+def test_drive_disc_catalog_and_editor_cover_the_frozen_sets() -> None:
     catalog_response = client.get("/api/v1/drive-discs")
     assert catalog_response.status_code == 200
     catalog = catalog_response.json()
-    assert len(catalog) == 30
+    assert len(catalog) == 32
     assert {item["set_id"] for item in catalog} >= {
         "drive-disc:31000",
         "drive-disc:34100",
-        "drive-disc:34200",
+        "drive-disc:34200", "drive-disc:34300", "drive-disc:34400",
     }
     assert all(
         item["two_piece_disposition"]

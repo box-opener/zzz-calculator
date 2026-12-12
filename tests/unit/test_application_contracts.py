@@ -438,7 +438,7 @@ def test_move_output_distinguishes_complete_and_known_partial_totals() -> None:
     incomplete_event = DamageEventCalculationOutput(
         semantic_id=DamageEventSemanticId("event:unsupported"),
         label="unsupported derived damage",
-        damage_type=DamageType.SHARP_EXPLOSION,
+        damage_type=DamageType.SHARPENED,
         damage_subtype=None,
         status=EventCalculationStatus.UNSUPPORTED_CALCULATOR,
         diagnostics=(

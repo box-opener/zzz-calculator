@@ -65,7 +65,6 @@ class DamageType(StrEnum):
     DISORDER = "disorder"
     PENETRATION = "penetration"
     SHARPENED = "sharpened"
-    SHARP_EXPLOSION = "sharp-explosion"  # 锐爆，规范注明未实装
 
 
 class DamageSubtype(StrEnum):

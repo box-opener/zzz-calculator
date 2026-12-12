@@ -98,6 +98,7 @@ from .contracts import (
     InstantiatedDamageEvent,
     MoveCalculationExecution,
     MoveCalculationRequest,
+    TurbulenceCandidate,
 )
 from .event_factory import instantiate_damage_event
 from .modifiers import (
@@ -130,19 +131,18 @@ def _anomaly_tick_multiplier(
     return instantiated.event.multiplier
 
 
-def _turbulence_multiplier_for_history(record: AnomalyRecord) -> float | None:
-    """Use the selected static record's full remaining duration for Turbulence.
-
-    Static single-character records carry the maximum current duration. The
-    service does not replay duration or anomaly timing; explicit callers may
-    provide a record whose duration represents the duration available at the
-    trigger.
-    """
-
+def _turbulence_multiplier_for_history(
+    record: AnomalyRecord, remaining_seconds: float | None = None,
+) -> float | None:
+    """Use full duration for Wind-first, or remaining time for Wind-second."""
     duration = record.duration
     if not isinstance(duration, Resolved):
         return None
     seconds = max(float(duration.value), 0.0)
+    if remaining_seconds is not None:
+        if not 0 <= remaining_seconds <= seconds:
+            raise ValueError(f"乱流剩余时间须在 0 至 {seconds:g} 秒之间")
+        seconds = remaining_seconds
     element = record.element
     if element in {Element.PHYSICAL, Element.LINREN}:
         return 8.0 + floor(seconds + 1e-9) * 0.075
@@ -481,6 +481,8 @@ class DirectMoveApplicationService:
         ] = [(main_event, (main_event.template_id,), main_matches, panel_application)]
         seen_semantics = {main_event.semantic_id}
         settled_damage_values = {}
+        turbulence_triggers = {}
+        candidates = ()
         replace_disorder_with_turbulence = False
         turbulence_lineage: dict[DamageEventSemanticId, DamageEventSemanticId] = {}
         while queue:
@@ -495,6 +497,8 @@ class DirectMoveApplicationService:
                 settled_damage_values,
             )
             event_outputs.append(calculation[0])
+            if isinstance(instantiated.event, TurbulenceDamageEvent):
+                turbulence_triggers[instantiated.semantic_id] = instantiated.event.wind_anomaly_triggerer
             traces.append(
                 DamageEventExecutionTrace(
                     semantic_id=instantiated.semantic_id,
@@ -705,6 +709,20 @@ class DirectMoveApplicationService:
                             "so the maximum candidate cannot be confirmed.",
                         )
                     )
+            candidates = tuple(
+                TurbulenceCandidate(
+                    trigger_id=turbulence_triggers[item.semantic_id],
+                    semantic_id=item.semantic_id,
+                    value=item.known_value,
+                    multiplier=next((
+                        node.value.value for node in item.result.breakdown
+                        if node.node is CalculationNode.TURBULENCE_TOTAL_MULTIPLIER
+                        and isinstance(node.value, Resolved)
+                    ), None) if item.result else None,
+                    selected=item is selected_turbulence,
+                )
+                for item in turbulence_outputs
+            )
             if selected_turbulence is None:
                 event_outputs = non_turbulence_outputs
             else:
@@ -757,6 +775,7 @@ class DirectMoveApplicationService:
             output=output,
             resolved_character_snapshots=panel_application.character_snapshots,
             event_traces=tuple(traces),
+            turbulence_candidates=candidates,
             panel_traces=panel_application.panel_traces,
         )
 
@@ -1062,7 +1081,9 @@ class DirectMoveApplicationService:
                     DiagnosticKind.MISSING_DATA,
                     "Turbulence cannot use a Wind Weathering record as its source.",
                 )
-            turbulence_multiplier = _turbulence_multiplier_for_history(source_record)
+            turbulence_multiplier = _turbulence_multiplier_for_history(
+                source_record, request.turbulence_remaining_seconds,
+            )
             if turbulence_multiplier is None:
                 return _diagnostic(
                     str(record_id),
