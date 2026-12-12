@@ -262,6 +262,26 @@ WENGINE_REVIEWED_MAPPINGS: Mapping[WEngineId, WEngineReviewedMapping] = {
         BuildContributionLayer.DIRECT_RATIO,
         "attack-cavalry-praise",
     ),
+    WEngineId("wengine:14160"): WEngineReviewedMapping(
+        WEngineId("wengine:14160"), CharacterStat.DEFENSE,
+        BuildContributionLayer.OUT_OF_COMBAT_PERCENT, "release-3.4",
+    ),
+    WEngineId("wengine:14163"): WEngineReviewedMapping(
+        WEngineId("wengine:14163"), CharacterStat.CRIT_RATE,
+        BuildContributionLayer.DIRECT_RATIO, "release-3.4",
+    ),
+    WEngineId("wengine:14164"): WEngineReviewedMapping(
+        WEngineId("wengine:14164"), CharacterStat.ANOMALY_MASTERY,
+        BuildContributionLayer.OUT_OF_COMBAT_PERCENT, "release-3.4",
+    ),
+    WEngineId("wengine:14165"): WEngineReviewedMapping(
+        WEngineId("wengine:14165"), CharacterStat.ENERGY_REGEN,
+        BuildContributionLayer.OUT_OF_COMBAT_PERCENT, "release-3.4",
+    ),
+    WEngineId("wengine:14166"): WEngineReviewedMapping(
+        WEngineId("wengine:14166"), CharacterStat.HP,
+        BuildContributionLayer.OUT_OF_COMBAT_PERCENT, "release-3.4",
+    ),
     WENGINE_CRIMSON_DESIRE_ID: WEngineReviewedMapping(
         WENGINE_CRIMSON_DESIRE_ID,
         CharacterStat.DEFENSE,

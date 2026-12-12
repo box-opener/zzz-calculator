@@ -14,6 +14,7 @@ from core.types import (
     CharacterId,
     CharacterSnapshot,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     PenetrationDamageEvent,
     DynamicIdentity,
     DynamicIdentityCondition,
@@ -100,7 +101,7 @@ def _select_non_stacking_event_effects(
             else str(effect.rule.effect_id)
         )
 
-        if isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) and isinstance(
+        if isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) and isinstance(
             event.crit_rule, StandardCritRule
         ) and effect.result.modifier_path in {
             CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
@@ -463,7 +464,7 @@ def apply_matched_modifiers(
                     )
                 )
                 continue
-            if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
+            if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
                 event.crit_rule, StandardCritRule
             ):
                 diagnostics.append(
@@ -1869,7 +1870,7 @@ def _event_stat_modifier(
     stack_count: int,
     diagnostics: list[CalculationDiagnostic],
 ) -> EventStatModifier | None:
-    if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
+    if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
         event.crit_rule, StandardCritRule
     ):
         diagnostics.append(

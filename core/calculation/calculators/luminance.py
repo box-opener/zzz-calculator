@@ -38,6 +38,8 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = COMMON_MODIFIER_PATHS | frozenset(
     {
+        CalculationNode.SHARED_ANOMALY_CRIT_RATE,
+        CalculationNode.ANOMALY_CRIT_DAMAGE,
         CalculationNode.LUMINANCE_ANOMALY_DAMAGE_BONUS,
         CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION,
     }
@@ -229,8 +231,14 @@ class LuminanceDamageCalculator:
         assert defense.value is not None
         assert resistance.value is not None
         assert vulnerability.value is not None
+        # Flare reads only the current shared anomaly crit effect. It never
+        # imports ordinary crit or the crit capability of its virtual source.
+        shared_rate = modifiers[CalculationNode.SHARED_ANOMALY_CRIT_RATE]
+        crit_factor = 1.0 + min(1.0, max(0.0, shared_rate)) * modifiers[CalculationNode.ANOMALY_CRIT_DAMAGE]
+        crit_trace = (node_value(CalculationNode.ANOMALY_CRIT_REGION, crit_factor),) if shared_rate else ()
         final = (
             base_damage
+            * crit_factor
             * luminance_bonus.value
             * defense.value
             * resistance.value
@@ -274,6 +282,7 @@ class LuminanceDamageCalculator:
                     source_multiplier_value,
                 ),
                 node_value(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
+                *crit_trace,
                 *luminance_bonus.breakdown,
                 *defense.breakdown,
                 *resistance.breakdown,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -990,14 +991,7 @@ def compile_lucia(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(c1_resistance_ignore),
                     target=EffectTarget.TEAM,
-                    filters=(
-                        AnyFilter(
-                            (
-                                DamageTypeFilter(DamageType.DIRECT),
-                                DamageTypeFilter(DamageType.PENETRATION),
-                            )
-                        ),
-                    ),
+                    filters=(GENERAL_RESISTANCE_IGNORE,),
                 ),
             ),
         )

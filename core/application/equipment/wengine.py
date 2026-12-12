@@ -8,7 +8,7 @@ import re
 from typing import Mapping
 
 from core.application.diagnostics import CalculationDiagnostic, DiagnosticKind
-from core.application.element_scope import element_scope_filter
+from core.application.element_scope import element_scope_filter, GENERAL_RESISTANCE_IGNORE
 from core.application.ids import (
     DamageEventSemanticId,
     DiagnosticId,
@@ -276,6 +276,13 @@ SIGNATURE_WENGINE_BY_CHARACTER: Mapping[CharacterId, WEngineId] = {
     # Nanoka 3.2 engine 14153 uses Weapon_S_1531, identifying Starlight - Billy.
     CharacterId("character:1531"): WENGINE_GLOWING_HELM_ID,
     # Nanoka 3.2 engine 14159's talent identifies Sigrid as its intended wearer.
+    CharacterId("character:1601"): WEngineId("wengine:14160"),
+    CharacterId("character:1611"): WEngineId("wengine:14161"),
+    CharacterId("character:1621"): WEngineId("wengine:14162"),
+    CharacterId("character:1631"): WEngineId("wengine:14163"),
+    CharacterId("character:1641"): WEngineId("wengine:14164"),
+    CharacterId("character:1651"): WEngineId("wengine:14165"),
+    CharacterId("character:1661"): WEngineId("wengine:14166"),
     CharacterId("character:1591"): WENGINE_CAVALRY_PRAISE_ID,
     # Nanoka 3.2 engine 14154 uses Weapon_S_1541, identifying Promeia.
     CharacterId("character:1541"): WEngineId("wengine:14154"),
@@ -538,10 +545,6 @@ def _wengine_result_diagnostics(
             "after Energy use. The active 0–8 tier count is an explicit current-state "
             "input because Energy history and tier expiry timing are not modeled."
         ),
-        WENGINE_LUNAR_STRING_ID: (
-            "The source is typed as a Vanguard W-Engine, but the current character "
-            "registry has no Vanguard owner that can reach calculate_payload."
-        ),
         WENGINE_PRECIOUS_FOSSIL_ID: (
             "The damage request pipeline does not calculate Daze values. The "
             "target-HP-gated outgoing Daze bonuses remain typed for matching and "
@@ -574,14 +577,6 @@ def _wengine_result_diagnostics(
             "Energy Recovery Efficiency after Dodge Counter or Assist Attack is "
             "preserved as a current-state source rule because the request has no "
             "Energy resource result."
-        ),
-        WENGINE_CATTY_LUCK_ID: (
-            "The source is typed as a Vanguard W-Engine, but the current character "
-            "registry has no Vanguard owner that can reach calculate_payload."
-        ),
-        WENGINE_BLOODMARROW_COFFER_ID: (
-            "The source is typed as a Vanguard W-Engine, but the current character "
-            "registry has no Vanguard owner that can reach calculate_payload."
         ),
         WENGINE_CAULDRON_OF_CLARITY_ID: (
             "The selected 0–3 active stack count is explicit current state. The "
@@ -802,13 +797,6 @@ def _wengine_result_diagnostics(
             "classification and independent 25-second layer timers are not replayed; "
             "the full-stack Ice resistance-ignore state applies only to Ice damage."
         ),
-        WENGINE_CRIMSON_DESIRE_ID: (
-            "The source is typed as a Vanguard engine, but the current character "
-            "registry has no Vanguard owner. Its Defense Build value remains typed "
-            "for direct domain validation. The Electric Sharp-damage effect stays in "
-            "source data with a non-blocking diagnostic because the calculator has no "
-            "Sharp Explosion result lane; it is not converted to Anomaly or Direct damage."
-        ),
         WENGINE_SCARLET_MOON_COFFIN_ID: (
             "The Daze modifier is typed for the triggering EX Special. Its Daze result "
             "is outside this request. The separate 50-second TEAM_OTHER damage state "
@@ -963,6 +951,8 @@ def _reviewed_rules(
         raw_text=talent.text,
     )
     effect_family = reviewed_mapping_for(raw.wengine_id).effect_family
+    if effect_family == "release-3.4":
+        return _release_rules(raw, build_input, talent, source, eligibility, owner_capabilities)
     if effect_family == "attack-lunar-pleniluna":
         return _lunar_pleniluna_rules(raw, build_input, talent, source, eligibility)
     if effect_family == "attack-lunar-decrescent":
@@ -4227,7 +4217,7 @@ def _ye_rules(
             source=source,
             owner=owner,
             target=EffectTarget.SELF,
-            filters=(physical_scope,),
+            filters=(physical_scope, GENERAL_RESISTANCE_IGNORE),
             condition=DynamicIdentityCondition(DynamicIdentity.DAMAGE_DEALER),
         ),
         result=ModifierResult(
@@ -4424,6 +4414,8 @@ def _owner_event_modifier(
     """Apply a wearer's event effect to that dealer, including off-field events."""
 
     dealer_condition = DynamicIdentityCondition(DynamicIdentity.DAMAGE_DEALER)
+    if path == CalculationNode.DAMAGE_RESISTANCE_IGNORE:
+        filters = (*filters, GENERAL_RESISTANCE_IGNORE)
     if condition is not None:
         dealer_condition = AllCondition((dealer_condition, condition))
     return ModifierEffect(
@@ -7519,6 +7511,69 @@ def _cavalry_praise_rules(
     ), ()
 
 
+def _release_rules(raw, build_input, talent, source, eligibility, capabilities):
+    """Conditional release talents. White values are assembled separately."""
+    owner = build_input.equipped_character_id
+    values = talent.numeric_values
+    rules, conditions = [], []
+    common = dict(raw=raw, owner=owner, source=source)
+
+    def active(key, label):
+        identifier, item = _condition(raw, owner, key, f"{raw.name}·{label}", talent.text)
+        conditions.append(item)
+        return (identifier,)
+
+    def add(key, label, node, *, panel=False, team=False, filters=(), when=(),
+            stack=None, condition=None, eligible=eligibility):
+        kwargs = dict(**common, suffix=key, path=node, value=float(values[key]), condition=condition)
+        if panel or team:
+            effect = _panel_modifier(**kwargs, target=EffectTarget.TEAM if team else EffectTarget.SELF)
+        else:
+            effect = _owner_event_modifier(**kwargs, filters=filters)
+        rules.append(_rule(
+            **common, suffix=key, label=f"{raw.name}·{label}", eligibility=eligible,
+            effects=(effect,), condition_ids=when,
+            stack_min=0 if stack else None, stack_max=stack,
+            non_stacking_group_id=f"{raw.wengine_id}:{key}" if team else None,
+        ))
+
+    fire = element_scope_filter(Element.FIRE)
+    if raw.wengine_id == "wengine:14160":
+        buff = active("engaged", "接战或强化特殊技增益生效")
+        add("crit", "暴击率", CalculationNode.CHARACTER_CURRENT_CRIT_RATE, panel=True)
+        add("fire", "火伤", CalculationNode.DAMAGE_NORMAL_BONUS, filters=(fire,), when=buff)
+        add("sharp", "火属性锐化增伤", CalculationNode.SHARP_DAMAGE_BONUS,
+            filters=(fire, DamageTypeFilter(DamageType.SHARPENED)), when=buff)
+    elif raw.wengine_id == "wengine:14163":
+        buff = active("basic-hit", "普通攻击命中增益生效")
+        add("crit", "暴击率", CalculationNode.CHARACTER_CURRENT_CRIT_RATE, panel=True)
+        add("attack", "攻击力", CalculationNode.CHARACTER_COMBAT_ATTACK_PERCENT_BONUS, panel=True, when=buff)
+        add("ignore", "无视风抗", CalculationNode.DAMAGE_RESISTANCE_IGNORE,
+            filters=(element_scope_filter(Element.WIND),), when=buff)
+    elif raw.wengine_id == "wengine:14164":
+        add("ap", "异常精通", CalculationNode.CHARACTER_COMBAT_ANOMALY_PROFICIENCY_FLAT_BONUS, panel=True)
+        add("fire", "火伤", CalculationNode.DAMAGE_NORMAL_BONUS, filters=(fire,),
+            when=active("anomaly-crit", "队伍属性异常暴击增益生效"))
+    elif raw.wengine_id == "wengine:14165":
+        ex = _capability_eligibility(eligibility, capabilities, element=Element.ELECTRIC,
+                                     tags=(DamageTag.EX_SPECIAL_ATTACK,))
+        add("ap", "电属性强化特殊技命中层数", CalculationNode.CHARACTER_COMBAT_ANOMALY_PROFICIENCY_FLAT_BONUS,
+            panel=True, stack=3, eligible=ex)
+        full = RuleStackCondition(rules[-1].rule_id, 3)
+        add("damage", "满层增伤", CalculationNode.DAMAGE_NORMAL_BONUS, condition=full, eligible=ex)
+        add("disorder", "满层紊乱增伤", CalculationNode.DISORDER_TRIGGER_DAMAGE_BONUS,
+            filters=(DamageTypeFilter(DamageType.DISORDER),), condition=full, eligible=ex)
+    elif raw.wengine_id == "wengine:14166":
+        add("sharp_crit", "全队锐暴伤害", CalculationNode.SHARP_CRIT_DAMAGE,
+            team=True, when=active("shield", "施加护盾后锐暴增益生效"))
+        follow = _capability_eligibility(eligibility, capabilities, tags=(DamageTag.FOLLOW_UP_ATTACK,))
+        add("damage", "追加攻击后全队增伤层数", CalculationNode.DAMAGE_NORMAL_BONUS,
+            team=True, stack=2, eligible=follow)
+    else:
+        raise ValueError(f"unknown release talent: {raw.wengine_id}")
+    return tuple(rules), tuple(conditions)
+
+
 def _crimson_desire_rules(
     raw: WEngineRawRecord,
     build_input: WEngineBuildInput,
@@ -7576,12 +7631,16 @@ def _crimson_desire_rules(
             raw=raw,
             owner=owner,
             source=source,
-            suffix="electric-sharp-damage-source-only",
-            label=f"{raw.name}·电属性锐化伤害提升（暂不结算）",
+            suffix="electric-sharp-damage",
+            label=f"{raw.name}·电属性锐化伤害提升",
             eligibility=eligibility,
             condition_ids=(sharp_id,),
-            effects=(),
-            diagnostics=_wengine_result_diagnostics(raw, build_input.refinement),
+            effects=(_owner_event_modifier(
+                raw=raw, owner=owner, source=source, suffix="electric-sharp-damage",
+                path=CalculationNode.SHARP_DAMAGE_BONUS,
+                value=float(talent.numeric_values["sharp_damage_bonus"]),
+                filters=(element_scope_filter(Element.ELECTRIC), DamageTypeFilter(DamageType.SHARPENED)),
+            ),),
         ),
     ), (sharp_condition,)
 

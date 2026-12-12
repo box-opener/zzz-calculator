@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -726,6 +727,7 @@ def compile_dialyn(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(c1_resistance_ignore),
                     target=EffectTarget.TEAM,
+                    filters=(GENERAL_RESISTANCE_IGNORE,),
                 ),
             ),
         )

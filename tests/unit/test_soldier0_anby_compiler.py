@@ -725,8 +725,8 @@ def test_soldier0_anby_missing_owner_current_crit_damage_is_local(
 
     original_build_records = calculation_service._build_records
 
-    def with_missing_anby_current_crit_damage(build_inputs, definitions):
-        records = original_build_records(build_inputs, definitions)
+    def with_missing_anby_current_crit_damage(build_inputs, definitions, **kwargs):
+        records = original_build_records(build_inputs, definitions, **kwargs)
         updated = []
         for record in records:
             if record.snapshot.character_id == CharacterId(ANBY):

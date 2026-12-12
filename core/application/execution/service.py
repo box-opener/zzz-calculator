@@ -27,6 +27,7 @@ from core.types import (
     DamageType,
     CurrentPenetrationForceValueSource,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     DisorderDamageEvent,
     PolarDisorderDamageEvent,
     PenetrationDamageEvent,
@@ -332,6 +333,12 @@ class DirectMoveApplicationService:
                 global_panel_application.applied_panel_effect_ids,
             )
             source_diagnostics = (*source_diagnostics, *discharge_source_diagnostics)
+        if isinstance(main_template, PolarDisorderDamageEventTemplate):
+            request, polar_diagnostics = _prepare_polar_anomaly_source(
+                request, global_panel_application.character_snapshots, rule_items,
+                self._matcher, global_panel_application.applied_panel_effect_ids,
+            )
+            source_diagnostics = (*source_diagnostics, *polar_diagnostics)
         main_event = instantiate_damage_event(
             main_template,
             multiplier.multiplier,
@@ -339,6 +346,7 @@ class DirectMoveApplicationService:
             target_enemy=request.target_snapshot.enemy_id,
             created_at=request.battle_time,
             repeat_count=main_repeat_count,
+            polarity_anomaly_source_choice=request.polarity_anomaly_source_choice,
             luminance_source_choice=request.luminance_source_choice,
             luminance_special_source=special_source,
             burnice_anomaly_source_choice=request.burnice_anomaly_source_choice,
@@ -1815,14 +1823,18 @@ def _duration_scaled_anomaly_repeat_count(
     instantiated: InstantiatedDamageEvent,
     records: tuple[AnomalyRecord, ...],
 ) -> InstantiatedDamageEvent:
-    """Scale a full Ether/Xuanmo Anomaly repeat to its final record duration."""
+    """Scale full DoT entries to the selected record's duration."""
+    element = instantiated.event.metadata.element
+    extended = (entry.character_id, element) in {
+        ("character:1641", Element.FIRE), ("character:1651", Element.ELECTRIC),
+    }
 
     if (
         entry.multiplier_relation.value != "unit-repeat"
         or not isinstance(instantiated.event, AttributeAnomalyDamageEvent)
-        or instantiated.event.metadata.element not in {Element.ETHER, Element.XUANMO}
+        or (not extended and element not in {Element.ETHER, Element.XUANMO})
         or len(entry.multiplier_variants) != 1
-        or entry.multiplier_variants[0].repeat_count not in {20, 26}
+        or entry.multiplier_variants[0].repeat_count not in {10, 20, 26}
         or entry.multiplier_variants[0].repeat_count_parameter_id is not None
     ):
         return instantiated
@@ -1836,7 +1848,8 @@ def _duration_scaled_anomaly_repeat_count(
     )
     if record is None or not isinstance(record.duration, Resolved):
         return instantiated
-    ticks = max(0, floor(float(record.duration.value) * 2.0 + 1e-9))
+    frequency = 1 if element == Element.ELECTRIC else 2
+    ticks = max(0, floor(float(record.duration.value) * frequency + 1e-9))
     return replace(instantiated, repeat_count=ticks)
 
 
@@ -1890,12 +1903,12 @@ def _disorder_duration_diagnostic(
     scenario,
     records: tuple[AnomalyRecord, ...],
 ) -> CalculationDiagnostic | None:
-    """Reject explicit remaining-time inputs beyond Aria's active record."""
+    """Reject explicit remaining-time inputs beyond the active record."""
 
-    if not isinstance(event, DisorderDamageEvent) or event.metadata.element not in {
-        Element.ETHER,
-        Element.XUANMO,
-    } or len(entry.multiplier_variants) != 1:
+    if not isinstance(event, DisorderDamageEvent) or len(entry.multiplier_variants) != 1:
+        return None
+    if (event.metadata.element not in {Element.ETHER, Element.XUANMO}
+            and entry.character_id not in {"character:1641", "character:1651"}):
         return None
     parameter_id = entry.multiplier_variants[0].parameter_value_id
     if parameter_id is None:
@@ -1932,7 +1945,7 @@ def _disorder_duration_diagnostic(
         str(entry.entry_id),
         "remaining-time-exceeds-active-duration",
         DiagnosticKind.DATA_QUALITY,
-        "The selected Disorder remaining time exceeds the active Ether/Xuanmo Anomaly record duration.",
+        "The selected Disorder remaining time exceeds the active Anomaly record duration.",
         original_text=(
             f"selected {parameter.value} duration units, active record allows at most "
             f"{maximum} units"
@@ -2027,6 +2040,7 @@ def _prepare_remielle_flare_source(
         source_event,
         snapshots,
         request.base_calculation_modifiers,
+        current_template_id=EventTemplateId(f"template:luminance-source:{choice.slot_id}"),
     )
     matches = matcher.match_rule_items(rule_items, source_context)
     source_effects = _matched_effects(matches, rule_items, source_scenario)
@@ -2782,6 +2796,10 @@ def _declared_static_disorder_source(
 
 
 def _crit_capability(event: DamageEvent, modifiers=()) -> CritCapability:
+    if isinstance(event, (LuminanceDamageEvent, SpecialLuminanceDamageEvent)) and any(
+        item.modifier_path is CalculationNode.SHARED_ANOMALY_CRIT_RATE for item in modifiers
+    ):
+        return CritCapability.ANOMALY_INDEPENDENT
     if isinstance(event, DischargeDamageEvent):
         rate_overrides = tuple(
             item
@@ -2827,14 +2845,15 @@ def _display_snapshots(
     mode: CritDisplayMode,
 ) -> tuple[CharacterSnapshot, ...]:
     if mode is CritDisplayMode.EXPECTED or not isinstance(
-        event, (DirectDamageEvent, PenetrationDamageEvent)
+        event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)
     ):
         return snapshots
     if not isinstance(event.crit_rule, StandardCritRule):
         return snapshots
     if event.crit_rule.guaranteed:
         return snapshots
-    value = 0.0 if mode is CritDisplayMode.NON_CRIT else 1.0
+    maximum = 2.0 if isinstance(event, SharpenedDamageEvent) else 1.0
+    value = 0.0 if mode is CritDisplayMode.NON_CRIT else maximum
     updated: list[CharacterSnapshot] = []
     for snapshot in snapshots:
         if snapshot.character_id != event.crit_rule.stat_owner:
@@ -2936,7 +2955,7 @@ def _apply_guaranteed_crit_effects(
 ) -> DamageEvent:
     if not effect_ids:
         return event
-    if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
+    if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
         event.crit_rule, StandardCritRule
     ):
         for effect_id in effect_ids:
@@ -2971,7 +2990,7 @@ def _apply_event_multiplier_modifiers(
         return event
     if not isinstance(
         event,
-        (DirectDamageEvent, PenetrationDamageEvent, DischargeDamageEvent),
+        (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent, DischargeDamageEvent),
     ):
         diagnostics.append(
             _diagnostic(

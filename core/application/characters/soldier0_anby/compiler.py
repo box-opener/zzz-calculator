@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import replace
 import re
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     BattleEventKind,
     CalculationNode,
@@ -795,6 +796,7 @@ def compile_soldier0_anby(
                     Resolved(c4_bonus),
                     target=EffectTarget.SELF,
                     filters=(
+                        GENERAL_RESISTANCE_IGNORE,
                         DamageDealerFilter(SOLDIER0_ANBY_ID),
                         ElementFilter(Element.ELECTRIC),
                         EnemyStateFilter(SOLDIER0_ANBY_SILVER_STAR_STATE),

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from .base_stats import initial_crit_conversion
+from core.application.characters import live34
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Callable
@@ -2125,6 +2128,7 @@ def _compile_koleda(
             load_character_record(str(KOLEDA_ID)),
             potential_level=config.potential_level,
         ),
+        non_vanguard_recipients=tuple(i for i in team_ids if _REGISTRATIONS[i].role != CharacterRole.VANGUARD),
     )
 
 
@@ -7649,6 +7653,49 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
 }
 
 
+def _release_registration(owner):
+    name, role, element = live34.AGENTS[owner]
+    moves = live34.mapping(owner).moves
+
+    def fields(values, team_ids):
+        return (
+            _slider_field("core_level", f"{name}核心被动等级", int(values.get("core_level",7)),
+                          1,7,"选择核心被动等级，基础面板使用60级满突破数值。"),
+            _slider_field("cinema_level", f"{name}影画", int(values.get("cinema_level",0)),
+                          0,6,"三影和五影各提升两级技能，最高16级。"),
+            *_skill_level_fields(values,default_level=12),
+        )
+
+    def compile_definition(values, team_ids, strict=True):
+        _allowed(values,frozenset({"core_level","cinema_level","skill_levels"}))
+        if strict:
+            _required(values,frozenset({"core_level","cinema_level"}))
+        cfg=live34.Config(_integer_with_default(values,"core_level",7,strict),
+                          _integer_with_default(values,"cinema_level",0,strict),_skill_levels(values))
+        others=[_REGISTRATIONS[i] for i in team_ids if i != owner]
+        return live34.compile_agent(owner,load_character_record(owner),cfg,
+            {r.role for r in others},{r.base_element for r in others},
+            any(_nanoka_camp_ids(owner) & _nanoka_camp_ids(r.character_id) for r in others),
+            [r.character_id for r in others if r.role == CharacterRole.STUN],
+            {i for i in team_ids if _REGISTRATIONS[i].base_element == Element.WIND})
+
+    return CharacterPresentationRegistration(
+        character_id=owner, role=role, base_element=element,
+        catalog=CharacterCatalogItem(character_id=owner,display_name=name,rarity="S",
+            element=element.value,specialty=role.value,
+            image_path=f"/characters/{owner.split(':')[-1]}.png",image_object_position="50% 18%"),
+        compile_definition=compile_definition,config_fields=fields,
+        equipment_capabilities=EquipmentOwnerCapabilities(character_id=owner,role=role,native_element=element,
+            possible_elements=frozenset({element}),
+            skill_groups=frozenset(m.skill_group for m in moves if m.skill_group),
+            damage_tags=frozenset(t for m in moves for t in m.damage_tags),
+            damage_scopes=frozenset(EquipmentDamageScope(element,m.skill_group,m.damage_tags) for m in moves)),
+    )
+
+
+_REGISTRATIONS.update({owner: _release_registration(CharacterId(owner)) for owner in live34.AGENTS})
+
+
 def _drive_stat_preview(
     stat: DriveDiscStatKey,
     value_per_roll: float,
@@ -8157,6 +8204,7 @@ def build_registered_build_preview(
     wengine_level: int = 60,
     wengine_refinement: int = 1,
     discs: Sequence[Mapping[str, object]] = (),
+    initial_crit_enabled: bool = True,
 ):
     """Assemble one live equipment panel through the production pipeline.
 
@@ -8210,6 +8258,7 @@ def build_registered_build_preview(
             mode=BuildMode.EQUIPMENT_BUILD,
             base_stats=base_stats,
             contributions=tuple(contributions),
+            initial_crit_conversion=initial_crit_conversion(owner) if initial_crit_enabled else 0.0,
         ),
     )
     diagnostics.extend(assembled.diagnostics)

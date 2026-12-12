@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from core.application.element_scope import element_scope_filter
+from core.application.element_scope import element_scope_filter, GENERAL_RESISTANCE_IGNORE
 from core.application.ids import RuleItemId, ScenarioConditionId
 from core.application.rules import CalculationRuleItem, RuleEligibility
 from core.application.scenario import ConditionResolution, ScenarioCondition
@@ -17,6 +17,7 @@ from core.types import (AnyFilter, CalculationNode as N, CharacterId, DamageTag,
 from .reviewed import REVIEWED, Clause
 
 NODES = {
+    'sharp': N.SHARP_DAMAGE_BONUS, 'received-sharp': N.ENEMY_NORMAL_VULNERABILITY,
     'bonus': N.DAMAGE_NORMAL_BONUS, 'atk': N.CHARACTER_COMBAT_ATTACK_PERCENT_BONUS,
     'hp': N.CHARACTER_COMBAT_HP_PERCENT_BONUS, 'def': N.CHARACTER_COMBAT_DEFENSE_PERCENT_BONUS,
     'impact': N.CHARACTER_COMBAT_IMPACT_PERCENT_BONUS, 'ap': N.CHARACTER_COMBAT_ANOMALY_PROFICIENCY_FLAT_BONUS,
@@ -44,7 +45,7 @@ LABELS = {'bonus':'伤害加成','atk':'攻击力','hp':'生命值','def':'防�
     'ignore-def':'无视防御','ignore-res':'无视抗性','anom-ignore-res':'异常无视抗性',
     'anom-ignore-def':'异常无视防御','discharge-ignore-res':'异放无视抗性','stun':'失衡易伤',
     'received-anom':'受到的异常伤害','received-discharge':'受到的异放伤害','received-turbulence':'受到的乱流伤害',
-    'received':'受到的伤害','enemy-def-increase':'敌人防御提高','anom':'异常伤害','sharp':'锐化条款',
+    'received':'受到的伤害','enemy-def-increase':'敌人防御提高','anom':'异常伤害','sharp':'锐化增伤','received-sharp':'锐化易伤','unknown-sharp-crit':'受到锐暴伤害',
     'unknown':'未决条款','unknown-anom':'异常未决条款','unknown-crit':'暴击未决条款'}
 
 
@@ -118,8 +119,10 @@ def compile_endgame(context: dict, buffs: list[dict], definitions: tuple, states
                     filters.append(AnyFilter((DamageTypeFilter(DamageType.ANOMALY), DamageTypeFilter(DamageType.DISORDER))))
                 if clause.kind in {'received-anom', 'anom-ignore-res', 'anom-ignore-def'}:
                     filters.append(DamageTypeFilter(DamageType.ANOMALY))
-                if clause.kind == 'sharp':
-                    filters.append(DamageTypeFilter(DamageType.SHARP_EXPLOSION))
+                if clause.kind in {'sharp', 'received-sharp', 'unknown-sharp-crit'}:
+                    filters.append(DamageTypeFilter(DamageType.SHARPENED))
+                if clause.kind == 'ignore-res':
+                    filters.append(GENERAL_RESISTANCE_IGNORE)
                 if clause.kind == 'disorder':
                     filters.append(DamageTypeFilter(DamageType.DISORDER))
                 target = EffectTarget.RECIPIENT if recipient else EffectTarget.ENEMY if clause.kind in {'def-reduction', 'enemy-def-increase', 'res-reduction', 'stun', 'received-anom', 'received-discharge', 'received-turbulence', 'received'} else EffectTarget.TEAM
@@ -133,10 +136,10 @@ def compile_endgame(context: dict, buffs: list[dict], definitions: tuple, states
                     role, min1, value1, min2, value2 = clause.team_count
                     team_count = sum(d.role.value == role for d in definitions)
                     value = value2 if team_count >= min2 else value1 if team_count >= min1 else 0
-                unresolved = clause.kind.startswith('unknown') or clause.kind == 'sharp' or clause.note is not None
+                unresolved = clause.kind.startswith('unknown') or clause.note is not None
                 if unresolved:
                     effects = (UnresolvedEffect(rule, Unresolved(UnresolvedReason.MISSING_DATA,
-                        notes=clause.note or '锐化/锐暴伤害类型尚未实装，不映射为贯穿伤害')),)
+                        notes=clause.note or '未确认该条款的结算规则')),)
                 elif clause.kind == 'anom':
                     # Attribute anomaly, its inherited record bonus, and Luminance use distinct nodes.
                     effects = tuple(ModifierEffect(
@@ -153,7 +156,7 @@ def compile_endgame(context: dict, buffs: list[dict], definitions: tuple, states
                     stack_count=count if clause.maximum > 1 and not clause.state_values else None,
                     stack_min=0 if clause.maximum > 1 and not clause.state_values else None, stack_max=clause.maximum if clause.maximum > 1 and not clause.state_values else None))
                 clauses.append({'rule_id': str(rid), 'buff_id': bid, 'status': 'unresolved' if unresolved else 'implemented',
-                    'message': clause.note or ('锐化/锐暴类型尚未纳入内核' if clause.kind == 'sharp' else LABELS[clause.kind])})
+                    'message': clause.note or LABELS[clause.kind]})
     unknown_states = set(states) - set(controls)
     if unknown_states:
         raise ValueError(f'终局状态不属于当前场地或队伍: {sorted(unknown_states)}')

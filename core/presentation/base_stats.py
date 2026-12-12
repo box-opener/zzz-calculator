@@ -39,6 +39,14 @@ from core.types import (
 BASE_STATS_LEVEL = 60
 
 
+def initial_crit_conversion(character_id, enabled_rules=None) -> float:
+    if character_id not in {"character:1601", "character:1611"}:
+        return 0.0
+    if enabled_rules is not None and f"rule:{character_id}:initial-crit" not in enabled_rules:
+        return 0.0
+    return 0.35
+
+
 def character_base_stats(
     character_id: str | CharacterId,
     *,

@@ -144,11 +144,11 @@ REVIEWED: dict[str, tuple[Clause, ...]] = {
     '69014701': (c('bonus', .15, el='ice'), c('ap', 60), c('anom', .25, state='异放或紊乱后的增益仍有效'), c('disorder', .25, state='异放或紊乱后的增益仍有效')),
     '69014702': (c('atk', .2, role='attack'), c('cd', .5, role='attack', state='该角色终结技后的增益仍有效', personal=True)),
     '69014703': (c('def', .15), c('sharp', .15), c('bonus', .3, el='electric wind', state='该角色特殊技后的增益仍有效', personal=True)),
-    '69014711': (c('received-anom', .4, state='Boss 当前处于紊相'), c('sharp', .75, state='Boss 当前处于紊相'), c('bonus', .15, state='升变增益仍有效'), c('ap', 20, state='升变增益仍有效')),
+    '69014711': (c('received-anom', .4, state='Boss 当前处于紊相'), c('received-sharp', .75, state='Boss 当前处于紊相'), c('bonus', .15, state='升变增益仍有效'), c('ap', 20, state='升变增益仍有效')),
     '69014203': (c('received-anom', .4, state='Boss 当前处于紊相'), c('bonus', .15, state='升变增益仍有效'), c('ap', 20, state='升变增益仍有效')),
     '69013601': (c('unknown-crit', 0, state='赴火层数', maximum=5, note='每层受到暴击伤害降低25%的乘区需核对，不能直接减去面板暴伤'), c('received-discharge', .1, state='赴火移除后的异放增益层数', maximum=3)),
     '69014410': (c('received-anom', -.3, state='Boss 当前处于熔狱'), c('cd', .25, state='过热层数', maximum=3)),
-    '69014506': (c('received-anom', -.4), c('sharp', .1, state='识破层数', maximum=4)),
+    '69014506': (c('received-anom', -.4), c('unknown-sharp-crit', .1, state='识破层数', maximum=4, note='识破的受到锐暴伤害提升尚需确认乘区及是否仅作用于二次锐暴')),
 }
 
 REVIEWED.update({

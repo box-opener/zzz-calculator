@@ -3,6 +3,7 @@ import { version as frontendVersion } from "../package.json";
 import DriveDiscCard from "./components/DriveDiscCard";
 import DriveDiscTile from "./components/DriveDiscTile";
 import ModalFrame from "./components/ModalFrame";
+import { withSignatureDefaults } from "./state/signatureDefaults";
 import { editedTeamCharacter } from "./state/workbench";
 import PanelStatBreakdown, { type PanelStatBreakdownValue } from "./components/PanelStatBreakdown";
 import EventTraceDetails, { type EventTraceEnvelope } from "./components/EventTraceDetails";
@@ -423,6 +424,7 @@ function App() {
   const [triggerActors, setTriggerActors] = useState<Record<string, string>>({});
   const [stacks, setStacks] = useState<Record<string, number>>({});
   const [characterLevels, setCharacterLevels] = useState<Record<string, number>>({});
+  const initializedEquipment = useRef(new Set<string>());
   const [wengineSelections, setWengineSelections] = useState<Record<string, { id: string; level: number; refinement: number }>>({});
   const [driveDiscSelections, setDriveDiscSelections] = useState<Record<string, DriveDiscConfig[]>>({});
   const [buildPreviews, setBuildPreviews] = useState<Record<string, BuildPreview | null>>({});
@@ -603,11 +605,22 @@ function App() {
   const showNangongPolarSource = nangongPolarMayTrigger
     && conditionValuesRef.current["condition:character:1511:target-has-active-anomaly"] === true
     && yanagiAnomalySources.length > 0;
-  const showPolarSource = showYanagiPolarSource || showNangongPolarSource;
+  const kafkaChain = teamIds.includes("character:1651")
+    && Number(configs["character:1651"]?.cinema_level ?? 0) >= 4
+    && conditionValuesRef.current["condition:character:1651:chain-ready"] === true
+    && conditionValuesRef.current["condition:character:1651:target-has-anomaly"] === true
+    && selectedPolarMove?.skill_group === "chain-attack" && enemyIsStunned;
+  const showKafkaSource = kafkaChain || currentOperatorId === "character:1651"
+    && yanagiAnomalySources.length > 0
+    && (["arc", "chain-arc"].some(key => moveEntryId === `move-entry:character:1651:${key}`)
+      || (conditionValuesRef.current["condition:character:1651:target-has-anomaly"] === true
+        && ["1651004", "1651005", "1651008", "1651019", "1651012", "1651013"].some(
+          key => moveEntryId === `move-entry:character:1651:${key}`)));
+  const showPolarSource = showYanagiPolarSource || showNangongPolarSource || showKafkaSource;
   const effectivePolarAnomalySource = selectedYanagiAnomalySource(
     yanagiAnomalySources,
     yanagiPolarSourceKey,
-    showNangongPolarSource ? "character:1511" : "character:1221",
+    showKafkaSource ? "character:1651" : showNangongPolarSource ? "character:1511" : "character:1221",
   );
   const burniceAnomalySources = burniceAnomalySourceOptions(teamIds, editorViews);
   const effectiveBurniceAnomalySource = selectedBurniceAnomalySource(
@@ -629,7 +642,7 @@ function App() {
       || moveEntryId === "move-entry:character:1181:potential1-cycle-single-throw")
     && graceAnomalySources.length > 0;
   const dischargeAnomalySources = burniceAnomalySourceOptions(teamIds, editorViews);
-  const dischargeSourceDefaultCharacterId = currentOperatorId === "character:1511"
+  const dischargeSourceDefaultCharacterId = currentOperatorId === "character:1641" ? currentOperatorId : currentOperatorId === "character:1511"
     ? "character:1511"
     : currentOperatorId === "character:1541"
       ? "character:1541"
@@ -655,6 +668,10 @@ function App() {
     && conditionValuesRef.current["condition:character:1511:voice-discharge-ready"] === true
     && conditionValuesRef.current["condition:character:1511:target-has-active-anomaly"] === true
     && (!nangongChangedVoiceSelected || Number(configs[currentOperatorId]?.cinema_level ?? 0) >= 6 && enemyIsStunned)
+    && dischargeAnomalySources.length > 0;
+  const showPhoenixSource = currentOperatorId === "character:1641"
+    && conditionValuesRef.current["condition:character:1641:target-has-anomaly"] === true
+    && ["move-entry:character:1641:1641005", "move-entry:character:1641:1641019"].includes(moveEntryId)
     && dischargeAnomalySources.length > 0;
   const promeiaCoreHit = moveEntryId === "move-entry:character:1541:ex-judgment";
   const promeiaChainOrUltimateHit = moveEntryId === "move-entry:character:1541:chain-hanging-reckoning"
@@ -860,6 +877,7 @@ function App() {
               team_character_ids: normalizedTeam,
               formation_character_ids: normalizedTeam,
               level: characterLevelsSource[owner] ?? 60,
+              initial_crit_enabled: !(stateOverride.disabledRules ?? disabledRules).has(`rule:${owner}:initial-crit`),
               ...(selection?.id ? {
                 wengine_id: selection.id,
                 wengine_level: selection.level,
@@ -945,6 +963,11 @@ function App() {
   const applyTeamAction = (action: Exclude<TeamAction, { type: "select-primary" | "select-support" }>) => {
     const next = teamReducer(teamState, action);
     if (!("teamCharacterIds" in next) || next === teamState) return;
+    const nextSelections = withSignatureDefaults(
+      next.teamCharacterIds, initializedEquipment.current, wengineSelections, characters, wengines,
+    );
+    next.teamCharacterIds.forEach(id => initializedEquipment.current.add(id));
+    setWengineSelections(nextSelections);
     dispatchTeam(action);
     calculationGeneration.current += 1;
     setCalculating(false);
@@ -955,7 +978,7 @@ function App() {
       configs,
       conditionValuesRef.current,
       {},
-      wengineSelections,
+      nextSelections,
       driveDiscSelections,
       characterLevels,
     );
@@ -972,6 +995,7 @@ function App() {
       : { type: "replace-character", slotIndex: slot, characterId: id });
     dispatchTeam({ type: "set-current-operator", characterId: id });
     const nextConfigs = { ...configs, [id]: { ...config.compile_config } };
+    initializedEquipment.current.add(id);
     const nextWengines = { ...wengineSelections };
     if (config.wengine) nextWengines[id] = { ...config.wengine };
     else delete nextWengines[id];
@@ -1079,12 +1103,30 @@ function App() {
         const guardian=loadedEnemies.enemies.find(e=>e.enemy_id==='enemy:300021');
         const variant=guardian?.variants.find(v=>v.variant_id===guardian.default_variant_id) ?? guardian?.variants[0];
         if (variant) {setEnemyVariantId(variant.variant_id); applyEnemyDefaults(variant,70);}
-        return loadEditors(teamIds, currentOperatorId, configs, conditionValuesRef.current, {}, wengineSelections);
+        const selections = withSignatureDefaults(
+          teamIds, initializedEquipment.current, wengineSelections, loadedCharacters, loadedWengines,
+        );
+        teamIds.forEach(id => initializedEquipment.current.add(id));
+        setWengineSelections(selections);
+        return loadEditors(teamIds, currentOperatorId, configs, conditionValuesRef.current, {}, selections);
       })
       .catch((error: Error) => setDiagnostics([error.message]));
     // The catalog is the only initial network request; editor loading follows it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const toggleRule = (id: string, checked: boolean) => {
+    const enabled = new Set(enabledRules);
+    const disabled = new Set(disabledRules);
+    if (checked) { enabled.add(id); disabled.delete(id); }
+    else { enabled.delete(id); disabled.add(id); }
+    setEnabledRules(enabled);
+    setDisabledRules(disabled);
+    if (id.endsWith(":initial-crit")) {
+      void loadEditors(teamIds, currentOperatorId, configs, conditionValuesRef.current,
+        { enabledRules: enabled, disabledRules: disabled });
+    }
+  };
 
   const updateConfig = (characterId: string, key: string, value: unknown) => {
     const nextConfigs = { ...configs, [characterId]: { ...configs[characterId], [key]: value } };
@@ -1497,7 +1539,7 @@ function App() {
               element: effectiveGraceAnomalySource.element,
             },
           } : {}),
-          ...((showAriaDischargeSource || showNangongDischargeSource || showPromeiaDischargeSource) && effectiveDischargeAnomalySource ? {
+          ...((showAriaDischargeSource || showNangongDischargeSource || showPromeiaDischargeSource || showPhoenixSource) && effectiveDischargeAnomalySource ? {
             discharge_anomaly_source: {
               source_character_id: effectiveDischargeAnomalySource.characterId,
               element: effectiveDischargeAnomalySource.element,
@@ -1745,7 +1787,7 @@ function App() {
                   <div className="equipment-build-details">
                     <div className="subsection-heading"><div><span className="eyebrow">W-ENGINE</span><h3>音擎</h3></div><span className="subsection-badge">音擎构筑</span></div>
                     <div className="wengine-fields">
-                      <div className="wengine-selection-field"><div className="select-field wengine-select"><span>音擎</span><WEnginePicker engines={wengines} characterId={id} specialty={character?.specialty} selectedId={wengineSelections[id]?.id} specialtyLabel={specialtyLabel} onSelect={(wengineId) => selectWengine(id, wengineId)} /></div>{selectedWengine && selectedWengine.specialty !== character?.specialty && <small className="wengine-specialty-warning">职业与音擎专精不匹配，仅基础攻击力和主词条生效。</small>}</div>
+                      <div className="wengine-selection-field"><div className="select-field wengine-select"><span>音擎</span><WEnginePicker engines={wengines} characterId={id} specialty={character?.specialty} selectedId={wengineSelections[id]?.id} specialtyLabel={specialtyLabel} onSelect={(wengineId) => selectWengine(id, wengineId)} /></div>{selectedWengine && selectedWengine.specialty !== character?.specialty && <small className="wengine-specialty-warning">职业与音擎专精不匹配，仅基础属性和主词条生效。</small>}</div>
                       <NumberField label="音擎等级" value={wengineSelections[id]?.level ?? 60} integer min={60} max={60} unit="级" helper="当前构筑等级上限" readOnly />
                       <NumberField label="精炼" value={wengineSelections[id]?.refinement ?? 1} integer min={1} max={5} unit="阶" helper="范围 1–5 阶" onCommit={(value) => updateWengineSelection(id, { ...(wengineSelections[id] ?? { id: "", level: 60 }), refinement: value })} />
                     </div>
@@ -1818,7 +1860,7 @@ function App() {
             </label>)}
           </div>}
           {showPolarSource && <div className="control-list yanagi-polar-source">
-            <div className="section-heading compact"><div><p className="eyebrow">POLAR DISORDER SOURCE</p><h2>本次极性紊乱来源</h2><p className="control-section-hint">选择队伍中一条当前普通异常记录；普通异常事件本身不会自动触发极性紊乱。</p></div></div>
+            <div className="section-heading compact"><div><p className="eyebrow">POLAR DISORDER SOURCE</p><h2>{showKafkaSource ? "掣电与极性紊乱来源" : "本次极性紊乱来源"}</h2><p className="control-section-hint">选择队伍中一条当前普通异常记录；普通异常事件本身不会自动触发极性紊乱。</p></div></div>
             <label className="select-field"><span>异常来源</span><select value={effectivePolarAnomalySource?.key ?? ""} onChange={(event) => setYanagiPolarSourceKey(event.target.value || null)}>
               {yanagiAnomalySources.map((option) => <option key={option.key} value={option.key}>
                 {characters.find((character) => character.character_id === option.characterId)?.display_name ?? option.characterId} · {elementLabel(option.element)}
@@ -1841,8 +1883,8 @@ function App() {
               </option>)}
             </select></label>
           </div>}
-          {(showAriaDischargeSource || showNangongDischargeSource || showPromeiaDischargeSource) && <div className="control-list yanagi-polar-source">
-            <div className="section-heading compact"><div><p className="eyebrow">DISCHARGE SOURCE</p><h2>异放原异常来源</h2><p className="control-section-hint">选择当前队伍已有的普通异常记录；南宫羽默认使用自身以太异常，爱芮默认使用自身以太异常，普罗米娅默认使用自身冰异常。来源按当前面板结算，不切换操作角色。</p></div></div>
+          {(showAriaDischargeSource || showNangongDischargeSource || showPromeiaDischargeSource || showPhoenixSource) && <div className="control-list yanagi-polar-source">
+            <div className="section-heading compact"><div><p className="eyebrow">DISCHARGE SOURCE</p><h2>异放原异常来源</h2><p className="control-section-hint">选择一条当前队伍的普通异常记录，默认使用触发者自身属性。来源按当前面板结算。</p></div></div>
             <label className="select-field"><span>原异常来源</span><select value={effectiveDischargeAnomalySource?.key ?? ""} onChange={(event) => setDischargeAnomalySourceKey(event.target.value || null)}>
               {dischargeAnomalySources.map((option) => <option key={option.key} value={option.key}>
                 {characters.find((character) => character.character_id === option.characterId)?.display_name ?? option.characterId} · {elementLabel(option.element)}
@@ -1868,7 +1910,7 @@ function App() {
             const maximum = durationControl?.maximum ?? parameter.maximum;
             return <NumberField key={parameter.parameter_id} label={parameter.label} value={currentValue} integer min={parameter.minimum} max={maximum ?? undefined} unit={parameter.parameter_id.includes("count") || parameter.parameter_id.includes("repeat") ? "次" : undefined} helper={parameter.resolution} placeholder={currentValue === null ? "未指定" : undefined} onCommit={(value) => { setExplicitParameterIds((current) => new Set([...current, parameter.parameter_id])); setParameterValues((current) => ({ ...current, [parameter.parameter_id]: value })); }} />;
           })}</div></div>}
-          <details className="rule-disclosure"><summary>技能与装备规则 <small>{allRules.length} 项</small></summary><div className="rule-list">{allRules.map((rule) => <div className={`rule-row ${rule.availability !== "available" ? "disabled" : ""}`} key={rule.rule_id}><span><strong>{rule.label}</strong><small>{rule.source_label} · {rule.eligibility === "ineligible" ? "适用条件未满足" : rule.availability}</small></span><input aria-label={rule.label} disabled={!rule.toggleable} type="checkbox" checked={enabledRules.has(rule.rule_id)} onChange={(event) => { const checked = event.target.checked; setEnabledRules((current) => { const next = new Set(current); if (checked) next.add(rule.rule_id); else next.delete(rule.rule_id); return next; }); setDisabledRules((current) => { const next = new Set(current); if (checked) next.delete(rule.rule_id); else next.add(rule.rule_id); return next; }); }} />{rule.stack.minimum !== null && <NumberField className="stack-field" label="层数" unit="层" integer min={rule.stack.minimum} max={rule.stack.maximum ?? undefined} value={stackValueForDisplay(stacks[rule.rule_id], rule.stack.default, rule.stack.minimum)} helper={`范围 ${rule.stack.minimum}–${rule.stack.maximum ?? "∞"}`} onCommit={(value) => setStacks((current) => ({ ...current, [rule.rule_id]: value }))} />}</div>)}</div></details>
+          <details className="rule-disclosure"><summary>技能与装备规则 <small>{allRules.length} 项</small></summary><div className="rule-list">{allRules.map((rule) => <div className={`rule-row ${rule.availability !== "available" ? "disabled" : ""}`} key={rule.rule_id}><span><strong>{rule.label}</strong><small>{rule.source_label} · {rule.eligibility === "ineligible" ? "适用条件未满足" : rule.availability}</small></span><input aria-label={rule.label} disabled={!rule.toggleable} type="checkbox" checked={enabledRules.has(rule.rule_id)} onChange={(event) => toggleRule(rule.rule_id, event.target.checked)} />{rule.stack.minimum !== null && <NumberField className="stack-field" label="层数" unit="层" integer min={rule.stack.minimum} max={rule.stack.maximum ?? undefined} value={stackValueForDisplay(stacks[rule.rule_id], rule.stack.default, rule.stack.minimum)} helper={`范围 ${rule.stack.minimum}–${rule.stack.maximum ?? "∞"}`} onCommit={(value) => setStacks((current) => ({ ...current, [rule.rule_id]: value }))} />}</div>)}</div></details>
           {allTriggers.length > 0 && <><div className="section-heading compact"><div><p className="eyebrow">TRIGGER FACTS</p><h2>场景触发</h2><p className="control-section-hint">需要明确入场角色的 Effect 会在这里显示；留空时计算 trace 会标记为 blocked。</p></div></div><div className="trigger-field-grid">{allTriggers.map((trigger) => { const selectedActor = triggerActors[trigger.input_id]; return <label className={`trigger-field ${selectedActor ? "trigger-field-selected" : "trigger-field-missing"}`} key={trigger.input_id}><span>{trigger.label}</span><select value={selectedActor ?? ""} onChange={(event) => setTriggerActors((current) => { const next = { ...current }; if (event.target.value) next[trigger.input_id] = event.target.value; else delete next[trigger.input_id]; return next; })}><option value="">未指定</option>{trigger.actor_options.map((actor) => <option key={actor} value={actor}>{characters.find((item) => item.character_id === actor)?.display_name ?? actor}</option>)}</select><small>{selectedActor ? `已指定：${characters.find((item) => item.character_id === selectedActor)?.display_name ?? selectedActor}` : "⚠ 需要指定入场角色"}</small></label>; })}</div></>}
         </section>
 
@@ -2040,6 +2082,7 @@ function dischargeMultiplierSummary(event: CalculationEvent): string | null {
     || !Number.isFinite(sourceTickMultiplier)
     || !Number.isFinite(dischargeMultiplier)
     || !Number.isFinite(totalMultiplier)) return null;
+  if (event.semantic_id.startsWith("event:character:1641:")) return `固定异放倍率 ${formatMultiplierPercent(totalMultiplier)}`;
   return `原异常每跳 ${formatMultiplierPercent(sourceTickMultiplier)} × 异放倍率 ${formatMultiplierPercent(dischargeMultiplier)} = 结算倍率 ${formatMultiplierPercent(totalMultiplier)}`;
 }
 
@@ -2107,7 +2150,7 @@ function elementLabel(element: string) {
 }
 
 function specialtyLabel(specialty: string) {
-  return ({ attack: "强攻", anomaly: "异常", support: "支援", stun: "击破", rupture: "命破", defense: "防护" } as Record<string, string>)[specialty] ?? specialty;
+  return ({ vanguard: "锋御", attack: "强攻", anomaly: "异常", support: "支援", stun: "击破", rupture: "命破", defense: "防护" } as Record<string, string>)[specialty] ?? specialty;
 }
 
 function isCharacterProgressField(field: CompileField) {

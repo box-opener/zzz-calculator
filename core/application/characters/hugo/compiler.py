@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 import re
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     AnomalyRecordId,
@@ -1018,6 +1019,7 @@ def compile_hugo(
                         Resolved(resistance_ignore),
                         target=EffectTarget.SELF,
                         filters=(
+                            GENERAL_RESISTANCE_IGNORE,
                             DamageDealerFilter(HUGO_ID),
                             ElementFilter(Element.ICE),
                         ),

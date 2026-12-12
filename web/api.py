@@ -236,8 +236,12 @@ def preview_build(payload: dict[str, Any] = Body(default={})) -> JSONResponse:
         wengine_id = payload.get("wengine_id")
         if wengine_id is not None and not str(wengine_id).strip():
             wengine_id = None
+        initial_crit_enabled = payload.get("initial_crit_enabled", True)
+        if not isinstance(initial_crit_enabled, bool):
+            raise ValueError("initial_crit_enabled must be boolean")
         view = build_registered_build_preview(
             character_id,
+            initial_crit_enabled=initial_crit_enabled,
             team_character_ids=team_ids,
             formation_character_ids=formation_ids,
             level=int(payload.get("level", 60)),

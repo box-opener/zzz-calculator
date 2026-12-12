@@ -163,6 +163,21 @@ def _assemble_equipment_build(
         unresolved_list.extend(stat_unresolved)
         diagnostics_list.extend(stat_diagnostics)
 
+    if definition.initial_crit_conversion:
+        cd = values[CharacterStat.CRIT_DAMAGE]
+        cr = values[CharacterStat.CRIT_RATE]
+        if isinstance(cd, Resolved) and isinstance(cr, Resolved):
+            amount = Resolved(cd.value * definition.initial_crit_conversion)
+            values[CharacterStat.CRIT_RATE] = Resolved(cr.value + amount.value)
+            source_id = f"rule:{definition.character_id}:initial-crit"
+            traces.append(BuildContributionTrace(
+                definition.character_id, source_id,
+                BuildSource(source_id, BuildSourceType.CHARACTER, "核心被动·初始暴击伤害转暴击率"),
+                CharacterStat.CRIT_RATE, BuildContributionLayer.DIRECT_RATIO, amount, amount,
+            ))
+        elif isinstance(cd, Unresolved):
+            values[CharacterStat.CRIT_RATE] = cd
+
     element_bonus = dict(base_stats.element_damage_bonus)
     for element, contributions in element_contributions.items():
         base_value = element_bonus.get(element, Resolved(0.0))

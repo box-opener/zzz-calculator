@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import replace
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -590,7 +591,7 @@ def compile_cissia(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(team_res_ignore),
                     target=EffectTarget.TEAM,
-                    filters=(ElementFilter(Element.ELECTRIC),),
+                    filters=(GENERAL_RESISTANCE_IGNORE, ElementFilter(Element.ELECTRIC),),
                 ),
                 _modifier(
                     "cinema1:bone-electric-resistance-ignore",

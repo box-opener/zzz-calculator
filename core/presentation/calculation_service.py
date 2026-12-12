@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .base_stats import initial_crit_conversion
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -294,10 +296,10 @@ def calculate_payload(
     if current_operator not in set(team_ids):
         raise ValueError("current_operator must be a team member")
 
-    build_records = (
-        _build_records(view_request.character_builds, definitions)
-        if substat_increment is None
-        else _build_records(view_request.character_builds, definitions, substat_increment=substat_increment)
+    build_records = _build_records(
+        view_request.character_builds, definitions,
+        enabled_rules=payload.get("enabled_rule_item_ids"),
+        substat_increment=substat_increment,
     )
     definitions = _resolve_seed_core_partner(
         definitions,
@@ -1713,12 +1715,17 @@ def _presentation_request(
         raise ValueError("Luminance source slots require Remielle as current operator")
     raw_polar_source = payload.get("polarity_anomaly_source")
     polarity_source_choice: AnomalySourceChoice | None = None
-    if primary_id == "character:1221" or nangong_polar_source_available:
+    kafka_chain = (
+        "character:1651" in team_ids
+        and selected_conditions.get("condition:character:1651:chain-ready") is True
+        and selected_conditions.get("condition:character:1651:target-has-anomaly") is True
+    )
+    if primary_id in {"character:1221", "character:1651"} or kafka_chain or nangong_polar_source_available:
         source_spec = raw_polar_source
         if source_spec is None:
             source_spec = {
                 "source_character_id": (
-                    "character:1511"
+                    "character:1651" if kafka_chain else "character:1511"
                     if nangong_polar_source_available
                     else primary_id
                 )
@@ -1754,7 +1761,7 @@ def _presentation_request(
         )
     elif raw_polar_source not in (None, {}, ()):
         raise ValueError(
-            "polarity_anomaly_source is only valid for Yanagi or a direct hit that can trigger Nangong Yu's Polar Disorder"
+            "polarity_anomaly_source is only valid for Yanagi, Kafka or a direct hit that can trigger Nangong Yu's Polar Disorder"
         )
     raw_burnice_source = payload.get("burnice_anomaly_source")
     burnice_source_choice: AnomalySourceChoice | None = None
@@ -1879,7 +1886,12 @@ def _presentation_request(
             }
         )
     )
-    if aria_discharge_triggered or nangong_discharge_triggered or promeia_discharge_triggered:
+    phoenix_triggered = (
+        primary_id == "character:1641"
+        and move_entry_id in {"move-entry:character:1641:1641005", "move-entry:character:1641:1641019"}
+        and selected_conditions.get("condition:character:1641:target-has-anomaly") is True
+    )
+    if aria_discharge_triggered or nangong_discharge_triggered or promeia_discharge_triggered or phoenix_triggered:
         source_spec = raw_discharge_source
         if source_spec is None:
             source_spec = {"source_character_id": primary_id}
@@ -1926,7 +1938,7 @@ def _presentation_request(
         )
         if not nangong_voice_entry:
             raise ValueError(
-                "discharge_anomaly_source requires a triggered Aria, Nangong Yu, or Promeia Discharge"
+                "discharge_anomaly_source requires a triggered Aria, Nangong Yu, Promeia or Phoenix Discharge"
             )
     return MoveCalculationViewRequest(
         primary_character_id=primary_id,
@@ -2001,7 +2013,7 @@ def _parse_drive_discs(raw_value: object) -> tuple[EquippedDriveDisc, ...]:
 def _build_records(
     builds: tuple[CharacterBuildInput, ...],
     definitions: tuple[CharacterCalculationDefinition, ...],
-    *, substat_increment: tuple[str, DriveDiscStatKey] | None = None,
+    *, enabled_rules=None, substat_increment: tuple[str, DriveDiscStatKey] | None = None,
 ) -> tuple[_BuiltCharacterRecord, ...]:
     records = []
     definitions_by_character = {
@@ -2108,6 +2120,7 @@ def _build_records(
                 mode=BuildMode.EQUIPMENT_BUILD,
                 base_stats=base_stats,
                 contributions=contributions,
+                initial_crit_conversion=initial_crit_conversion(character_id, enabled_rules),
             ),
             rule_items=rule_items,
         )
@@ -2345,6 +2358,10 @@ def _scenario(
         Element.LIESHUANG: "rule:character:1541:extra-ability:frost-chill-duration",
     }
     selected_entry_id = str(payload.get("move_entry_id", ""))
+    if selected_entry_id == "move-entry:character:1641:disorder":
+        duration_extra_rule_ids[Element.FIRE] = "rule:character:1641:burn"
+    if selected_entry_id == "move-entry:character:1651:disorder":
+        duration_extra_rule_ids[Element.ELECTRIC] = "rule:character:1651:shock"
     selected_disorder_variant = next(
         (
             variant
@@ -2353,7 +2370,7 @@ def _scenario(
             if str(entry.entry_id) == selected_entry_id
             and entry.main_damage_event.damage_type is DamageType.DISORDER
             and entry.main_damage_event.element
-            in {Element.ETHER, Element.XUANMO, Element.ICE, Element.LIESHUANG}
+            in duration_extra_rule_ids
             and len(entry.multiplier_variants) == 1
             for variant in entry.multiplier_variants
             if variant.parameter_value_id is not None
@@ -2439,7 +2456,7 @@ def _scenario(
                         else 10
                     )
                     duration_seconds = base_duration_seconds + (
-                        3 if selected_duration_extra_enabled else 0
+                        (2 if selected_duration_element is Element.FIRE else 3) if selected_duration_extra_enabled else 0
                     )
                     maximum = duration_seconds * duration_units_per_second
                     parameter_key = str(parameter.parameter_id)

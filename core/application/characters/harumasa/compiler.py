@@ -7,6 +7,7 @@ from copy import deepcopy
 from dataclasses import replace
 import re
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -768,7 +769,7 @@ def compile_harumasa(config: HarumasaCompileConfig, raw_record: NanokaRawRecord)
                 CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                 Resolved(c6_res_ignore),
                 target=EffectTarget.ENEMY,
-                filters=(DamageDealerFilter(HARUMASA_ID), element_scope_filter(Element.ELECTRIC)),
+                filters=(GENERAL_RESISTANCE_IGNORE, DamageDealerFilter(HARUMASA_ID), element_scope_filter(Element.ELECTRIC)),
             ),),
         ))
         rules.append(_rule(

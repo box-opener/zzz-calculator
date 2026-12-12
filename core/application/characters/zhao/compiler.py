@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import replace
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     AnomalyRecordId,
@@ -688,6 +689,7 @@ def compile_zhao(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(c1_res_ignore),
                     target=EffectTarget.TEAM,
+                    filters=(GENERAL_RESISTANCE_IGNORE,),
                 ),
             ),
         )

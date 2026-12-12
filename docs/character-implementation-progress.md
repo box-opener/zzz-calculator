@@ -1,8 +1,6 @@
 # Character implementation progress (non-authoritative)
 
-This is an implementation queue, not a game-semantics source. Unless the user gives a different priority order, the catalog order is ascending numeric character ID from the live Nanoka 3.2 character index at `https://static.nanoka.cc/zzz/3.2/character.json`, cached at `/private/tmp/nanoka-character-index-3.2.json`. The index has 60 IDs; row statuses are the current implementation count. Rank and type columns retain the source index numeric values without redefining their semantics.
-
-New live records should retain the complete source JSON and the verified live-3.2 source URL/version. Existing character raw records remain unchanged. Rows marked “已实现” or “部分实现” are present in the calculator registry. Rows still marked “待实现” will be addressed in ascending ID order.
+截至 2026-12-13，[Nanoka 3.4 正式版目录](https://static.nanoka.cc/zzz/3.4/character.json)中的 65 名角色已经注册。表内保留各批次实际使用的原始数据版本。注册表示可以进行静态伤害计算，各角色的覆盖范围见对应条目及[本批机制说明](release-3.4-agents.md)。
 
 | Character ID | Nanoka code | Chinese catalog name | Rank value | Type value | Status |
 |---:|---|---|---:|---:|---|
@@ -15,7 +13,7 @@ New live records should retain the complete source JSON and the verified live-3.
 | `1071` | Caesar | 凯撒 | 4 | 5 | 部分实现（live 3.2 raw + level-60 Defense panel + reviewed Physical Direct entries + static Physical Assault/Disorder + current-operator shield ATK, enemy debuff and Cinema rules; shield capacity, Daze, Energy/Support Point, and incoming-damage results remain outside the current contract） |
 | `1081` | Billy | 比利 | 3 | 1 | 部分实现（live 3.2 raw + level-60 panel + reviewed Physical Direct entries + static Physical Assault/Disorder + Core/Cinema current-state rules; Daze and Energy resource results remain outside the current result contract） |
 | `1091` | Miyabi | 雅 | 4 | 3 | 已实现（已有registry/compiler） |
-| `1101` | Koleda | 珂蕾妲 | 4 | 2 | 部分实现（live 3.2 raw + level-60 panel + potential 0–6 + Physical/Fire Direct entries + Fire Burn/Disorder + Ben team-coordination curves + Core/Cinema current states; Vanguard 锐暴, Daze and Energy results remain outside the registered calculation contract） |
+| `1101` | Koleda | 珂蕾妲 | 4 | 2 | 部分实现（live 3.2 raw + level-60 panel + potential 0–6 + Physical/Fire Direct entries + Fire Burn/Disorder + Ben team-coordination curves + Core/Cinema current states; Daze and Energy results remain outside the registered calculation contract） |
 | 1111 | Anton | 安东 | 3 | 1 | 部分实现（live 3.2 raw + level-60 panel + Physical/Electric Direct entries + Electric Shock/Disorder + source-scoped Core and current Cinema states; the mixed Drill/Pile Assist Strike bonus allocation and triggered extra-Shock source attribution remain local limits; Energy, shield/incoming and Daze results remain outside the current contract） |
 | `1121` | Ben | 本 | 3 | 5 | 部分实现（live 3.2 raw + level-60 Defense panel + Physical/Fire Direct entries + static Burn/Disorder + shield-state team Crit and Cinema counter state; Core Initial DEF-to-ATK layer and Cinema 2 counter-child identity remain localized pending clarification; shield, incoming damage, Energy, Support Points, and Daze are outside the result contract） |
 | `1131` | Soukaku | 苍角 | 3 | 4 | 部分实现（live 3.2 raw + level-60 Support panel + reviewed Physical/Ice Direct entries + static Physical Assault/Ice Shatter/Disorder + Core self-buff, Ice Additional Ability, Cinema 4/6 states; transferred Core buff recipient and EX multi-click total remain source-limited; Daze/Energy/time/resource outputs remain outside current contract） |
@@ -64,12 +62,13 @@ New live records should retain the complete source JSON and the verified live-3.
 | `1571` | Norma | 诺姆 | 4 | 2 | 部分实现（live 3.2 raw + S-rank level-60 Fire Stun panel + 18 reviewed Fire Direct entries + Initial Crit Rate Core/Cinema rules + current Technical Gap and Term states + external Lucia/Yinhu Force-to-ATK conversion + C1/C6 scopes + `Weapon_S_1571` signature mapping; autonomous turret actor stats remain localized limits） |
 | `1581` | Remielle | 蕾米埃尔 | 4 | 3 | 部分实现（live 3.2 raw + level-60 panel + 17 Luminance Direct entries + stable formation Flow + selectable ordinary/special virtual-void source slots + typed Flare/penetration snapshots + switchable AP/C4/C6 rules; Daze/resource results remain outside the current calculation output） |
 | `1591` | Sigrid | 希格莉德 | 4 | 1 | 部分实现（live 3.2 raw + S-rank level-60 Ice Attack panel + 16 reviewed Ice/Physical Direct entries + Core/Extra/Cinema current-state rules + `wengine:14159` signature mapping; Daze, resources, and timing replay remain outside the static result contract） |
-| `1611` | Claret | 克拉蕾 | 4 | 7 | 未完成草稿（2026-10-12按用户要求停止；原始数据、25条曲线和未验证接入补丁归档于 `docs/in-progress/characters-1611-1621/`，未注册） |
-| `1621` | Roxy | 洛克茜 | 4 | 2 | 未完成草稿（2026-10-12按用户要求停止；原始数据、15条Direct入口及未验证Core改动归档于 `docs/in-progress/characters-1611-1621/`，未注册） |
-
-## Current queue
-
-The earlier queue snapshot was stopped at the user's request on 2026-10-12. A later task resumes work for characters 1351, 1381, and 1391 in that order; 1611/1621 remain unregistered drafts and are outside that task. The shared signature-default UI change is also unfinished.
+| `1601` | Sunbringer | 挽昼 | 4 | 7 | 已接入，锐化、毁伤、烬痕、烬灭与六影追加 |
+| `1611` | Claret | 克拉蕾 | 4 | 7 | 已接入，25 条曲线、锐暴、残痕消耗和六影毁伤 |
+| `1621` | Roxy | 洛克茜 | 4 | 2 | 已接入，回能转换、浸染、风眼、风旋与乱流 |
+| `1631` | Severian | 赛维里安 | 4 | 1 | 已接入，暴击率转攻击、连携替换与乱流 |
+| `1641` | Phoenix | 菲欧妮 | 4 | 3 | 已接入，灼蚀、固定倍率异放、灼烧与紊乱 |
+| `1651` | Kafka | 卡芙卡 | 4 | 3 | 3.4 正式数据预计算，掣电、弹射、极性紊乱与感电，2027-01-01 开放调频 |
+| `1661` | Robin | 知更鸟 | 4 | 5 | 已接入，守护咏叹、击破加攻、追加攻击与六影 |
 
 ## Soldier 0 - Anby (`character:1381`)
 
@@ -165,7 +164,7 @@ The preserved live Nanoka 3.2 record is `core/data/characters/koleda.json` with 
 
 The reviewed list keeps Physical Basic stages and Dash separate from her Fire Enhanced Basic stages, Counter, Special/EX hit and explosion parts, Chain, Ultimate, and both Assist damage actions. Ben cooperation uses source curve 1101007 for the Enhanced Basic second stage at Potential 0 when Ben is in the actual team; from Potential 1 onward it is a separate selected second-stage entry gated by the current “did not switch during the first Enhanced Basic stage” state. Special/EX cooperation uses its own source explosion curve and the current quick-follow-up state. Ultimate uses the coordinated curve when Ben is in the team. None of these checks uses the current operator as a substitute for team membership.
 
-Potential 0–6 is user-selectable. Potential 1 exposes the source-described team +35% damage state and the 0–2 consumed Furnace layers for the Enhanced Basic second-stage +10%-per-layer effect. Potential 2–6 applies the source's non-Vanguard team Crit Damage values (11/17/23/29/35%). The separate `[锋御]` 锐暴 branch is retained in source-only diagnostics because that role is not registered. Potential 1's `ability_list` ID 11101401 has an empty description, and its stronger first-stage chase effect has no separate numeric curve; neither is given invented damage.
+Potential 0–6 is user-selectable. Potential 1 exposes the source-described team +35% damage state and the 0–2 consumed Furnace layers for the Enhanced Basic second-stage +10%-per-layer effect. Potential 2–6 applies the source's non-Vanguard team Crit Damage values (11/17/23/29/35%). The separate Vanguard branch uses each potential's sharp critical damage value. Potential 1's `ability_list` ID 11101401 has an empty description, and its stronger first-stage chase effect has no separate numeric curve; neither is given invented damage.
 
 Cinema 4 uses a 0–2 current Furnace charge input to increase Chain/Ultimate damage by 18% per layer. Cinema 6 creates one 360%-current-ATK child event on the EX explosion, Chain, or Ultimate explosion, inheriting the parent's Fire element, StandardCrit, and matching skill group/tags; the child does not match its own creation filter. Daze and Energy/resource results remain outside the current result contract where no result value is defined.
 

@@ -1,6 +1,14 @@
 """Explicit base-element scope expansion for reviewed compilers."""
 
-from core.types import AnyFilter, EffectFilter, Element, ElementFilter
+from core.types import AnyFilter, DamageType, DamageTypeFilter, EffectFilter, Element, ElementFilter
+
+
+# Unqualified resistance ignore is dealer-side and excludes Anomaly/Disorder.
+GENERAL_RESISTANCE_IGNORE = AnyFilter((
+    DamageTypeFilter(DamageType.DIRECT),
+    DamageTypeFilter(DamageType.PENETRATION),
+    DamageTypeFilter(DamageType.SHARPENED),
+))
 
 
 _ELEMENT_SCOPE: dict[Element, tuple[Element, ...]] = {

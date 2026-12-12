@@ -173,11 +173,12 @@ def test_substat_gains_use_same_field_scene_once_and_leave_payload_unchanged():
     assert raw==before
 
 
-def test_sharp_unknown_does_not_block_current_supported_damage():
+def test_sharp_bonus_is_implemented_and_does_not_block_other_damage():
     raw=payload();sel={**selection('shiyu','62058',-1,0)}
     out=calculate_payload({**raw,'endgame_selection':sel})
     assert out['totals']['expected']['complete']
-    assert any(c['status']=='unresolved' for c in out['scenario_provenance']['clauses'])
+    assert any(c['status']=='implemented' and c['message']=='锐化增伤'
+               for c in out['scenario_provenance']['clauses'])
 
 
 def test_unknown_crit_clause_is_local_to_active_boss_phase():

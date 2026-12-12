@@ -159,6 +159,7 @@ class CharacterBuildDefinition:
     base_stats: CharacterStats | None = None
     contributions: tuple[BuildStatContribution, ...] = ()
     manual_panel_stats: CharacterStats | None = None
+    initial_crit_conversion: float = 0.0
 
     def __post_init__(self) -> None:
         if not str(self.character_id):

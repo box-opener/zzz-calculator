@@ -49,6 +49,8 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = frozenset(
     {
+        CalculationNode.DISORDER_BOUNCE_INDEX,
+        CalculationNode.DISORDER_STUN_FLOOR,
         CalculationNode.DISORDER_TRIGGER_DAMAGE_BONUS,
         CalculationNode.DISORDER_SETTLED_CONTRIBUTOR_DAMAGE_BONUS,
         CalculationNode.DISORDER_EXTRA_MULTIPLIER,
@@ -347,12 +349,14 @@ class DisorderDamageCalculator:
                 ],
             )
         )
+        floor_bonus = modifiers[CalculationNode.DISORDER_STUN_FLOOR]
+        stun_bonus = modifiers[CalculationNode.ENEMY_STUN_VULNERABILITY]
+        if floor_bonus:
+            stun_bonus = max(stun_bonus, floor_bonus) if context.target_snapshot.is_stunned else floor_bonus
         vulnerability = calculate_broad_vulnerability_region(
             BroadVulnerabilityRegionInput(
-                is_stunned=context.target_snapshot.is_stunned,
-                stun_vulnerability=modifiers[
-                    CalculationNode.ENEMY_STUN_VULNERABILITY
-                ],
+                is_stunned=context.target_snapshot.is_stunned or floor_bonus > 0,
+                stun_vulnerability=stun_bonus,
                 normal_vulnerability=modifiers[
                     CalculationNode.ENEMY_NORMAL_VULNERABILITY
                 ],
@@ -690,8 +694,12 @@ class PolarDisorderDamageCalculator:
             _node(CalculationNode.DAMAGE_BASE_VALUE, known_base),
         )
         unresolved.extend(post_result.unresolved)
+        index = modifiers[CalculationNode.DISORDER_BOUNCE_INDEX]
+        if index:
+            breakdown += (_node(CalculationNode.DISORDER_BOUNCE_INDEX, index),)
         return replace(
             post_result,
+            value=post_result.value * (0.5 ** index) if post_result.value is not None else None,
             breakdown=(
                 *breakdown,
                 *(

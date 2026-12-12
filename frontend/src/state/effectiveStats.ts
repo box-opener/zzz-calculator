@@ -23,6 +23,7 @@ export function readEffectivePreferences(): Record<string,string[]> {
   } catch { return {}; }
 }
 export function defaultEffectiveStats(specialty?: string): string[] {
+  if (specialty === 'vanguard') return ['defense-percent','crit-rate','crit-damage'];
   if (specialty === 'anomaly') return ['attack-percent','anomaly-proficiency-flat'];
   if (specialty === 'rupture') return ['hp-percent','attack-percent','crit-rate','crit-damage'];
   return ['attack-percent','crit-rate','crit-damage'];

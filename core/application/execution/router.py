@@ -24,6 +24,7 @@ from core.types import (
     DamageEvent,
     DamageType,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     DischargeDamageEvent,
     DisorderDamageEvent,
     PolarDisorderDamageEvent,
@@ -164,7 +165,7 @@ class CalculationRouter:
 def _calculator_for(event: DamageEvent):
     """Map typed events to calculators without using character IDs."""
 
-    if isinstance(event, DirectDamageEvent):
+    if isinstance(event, (DirectDamageEvent, SharpenedDamageEvent)):
         return DirectDamageCalculator()
     if isinstance(event, SettledAnomalyDamageEvent):
         return SettledAnomalyDamageCalculator()

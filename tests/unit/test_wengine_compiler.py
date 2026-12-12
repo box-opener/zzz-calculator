@@ -550,7 +550,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
     )
     assert weapon.rule_items[0].eligibility is RuleEligibility.ELIGIBLE
     assert weapon.rule_items[0].effects[0].result.value == Resolved(0.30)
-    assert any("no Vanguard owner" in item.message for item in weapon.diagnostics)
+    assert not weapon.diagnostics
     assert tuple(result.rule_items[0].effects[0].result.value for result in weapons) == tuple(
         Resolved(value) for value in expected_bonuses
     )

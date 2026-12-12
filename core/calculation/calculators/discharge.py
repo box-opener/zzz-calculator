@@ -46,6 +46,7 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = COMMON_MODIFIER_PATHS | frozenset(
     {
+        CalculationNode.DISCHARGE_CRIT_BONUS,
         CalculationNode.DISCHARGE_DAMAGE_BONUS,
         CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
     }
@@ -268,6 +269,7 @@ class DischargeDamageCalculator:
         assert source_anomaly_multiplier is not None
         assert crit_rate is not None
         assert crit_damage is not None
+        crit_damage += modifiers[CalculationNode.DISCHARGE_CRIT_BONUS]
         assert penetration_rate is not None
         assert penetration_flat is not None
         assert initial_defense is not None

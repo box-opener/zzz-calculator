@@ -47,9 +47,15 @@ class DirectDamageEventTemplate:
     crit_rule: StandardCritRule
     move_id: MoveId | None
     allow_external_base_source: bool = False
+    sharp_crit_damage: float | None = None
 
     def __post_init__(self) -> None:
-        if self.ref.damage_type is not DamageType.DIRECT:
+        if self.sharp_crit_damage is not None:
+            if (self.ref.damage_type is not DamageType.SHARPENED
+                or not isinstance(self.base_source, CurrentDefenseValueSource)
+                or self.allow_external_base_source):
+                raise ValueError("sharpened template requires current dealer DEF")
+        elif self.ref.damage_type is not DamageType.DIRECT:
             raise ValueError("DirectDamageEventTemplate requires direct damage type")
         if self.ref.element is not self.element:
             raise ValueError("template ref element must match typed template element")
@@ -179,8 +185,8 @@ class PolarDisorderDamageEventTemplate:
     def __post_init__(self) -> None:
         if self.ref.damage_type is not DamageType.DISORDER:
             raise ValueError("PolarDisorderDamageEventTemplate requires disorder damage type")
-        if self.ref.damage_subtype is not None:
-            raise ValueError("Polar Disorder template must not have a subtype")
+        if self.ref.damage_subtype not in {None,DamageSubtype.ARC}:
+            raise ValueError("scaled disorder must be Polar Disorder or Arc")
         if self.ref.element is not self.element:
             raise ValueError("template ref element must match typed template element")
         if self.ref.skill_group is not None or self.ref.damage_tags:

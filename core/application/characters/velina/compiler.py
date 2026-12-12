@@ -996,6 +996,7 @@ def compile_velina(
                 DamageTypeFilter(DamageType.DISORDER),
                 NotFilter(ElementFilter(Element.WIND)),
                 NotFilter(DamageSubtypeFilter(DamageSubtype.POLAR_DISORDER)),
+                NotFilter(DamageSubtypeFilter(DamageSubtype.ARC)),
             ),
         ),
         result=EventCreationResult(

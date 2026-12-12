@@ -24,6 +24,7 @@ from core.types import (
     LuminanceDamageEvent,
     SpecialLuminanceDamageEvent,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     DisorderDamageEvent,
     PolarDisorderDamageEvent,
     DischargeDamageEvent,
@@ -74,17 +75,18 @@ def instantiate_direct_damage_event(
     """Create one direct event while keeping application provenance in a wrapper."""
 
     semantic_id: DamageEventSemanticId = template.ref.semantic_id
-    event = DirectDamageEvent(
-        metadata=template_metadata(
-            template,
-            battle_state_id=battle_state_id,
-            target_enemy=target_enemy,
-            created_at=created_at,
-        ),
-        base_settlement_data_source=template.base_source,
-        multiplier=multiplier,
-        crit_rule=template.crit_rule,
+    metadata = template_metadata(
+        template,
+        battle_state_id=battle_state_id,
+        target_enemy=target_enemy,
+        created_at=created_at,
     )
+    if template.sharp_crit_damage is not None:
+        event = SharpenedDamageEvent(
+            metadata, template.base_source, multiplier, template.crit_rule, template.sharp_crit_damage
+        )
+    else:
+        event = DirectDamageEvent(metadata, template.base_source, multiplier, template.crit_rule)
     return InstantiatedDamageEvent(
         template_id=template.ref.template_id,
         semantic_id=semantic_id,
@@ -251,6 +253,7 @@ def instantiate_damage_event(
             source_anomaly_character_id=polarity_anomaly_source_choice.source_character_id,
             base_settlement_data_source=AnomalyRecordValueSource(record_id),
             history_record_source=record_id,
+            damage_subtype=template.ref.damage_subtype or DamageSubtype.POLAR_DISORDER,
             polarity_multiplier=template.base_polarity_multiplier,
             anomaly_proficiency_coefficient=template.anomaly_proficiency_coefficient,
             crit_rule=NoCritRule(),
