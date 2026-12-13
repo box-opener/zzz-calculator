@@ -90,10 +90,15 @@ jobs:
             & $pyExe -X utf8 -c "import fastapi, uvicorn, genshin, qrcode, certifi, ssl; from web.api import app; print('IMPORT_OK', app.version)"
             if ($LASTEXITCODE -ne 0) { throw "Embedded runtime import verification failed" }
 
+            # Verify ZZZ-Calculator.bat quoting on a path containing Chinese characters and spaces.
+            $bat = Join-Path $bundleDir.FullName "ZZZ-Calculator.bat"
+            & "C:\Windows\System32\cmd.exe" /d /c "`"$bat`" --help" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "ZZZ-Calculator.bat invocation failed on Chinese+space path" }
+
             $stdoutLog = Join-Path $testRoot "stdout.log"
             $stderrLog = Join-Path $testRoot "stderr.log"
             $server = Start-Process -FilePath $pyExe -WorkingDirectory $bundleDir.FullName `
-              -ArgumentList @("-X", "utf8", $launcher, "--port", "18080", "--no-browser") `
+              -ArgumentList @("-X", "utf8", "`"$launcher`"", "--port", "18080", "--no-browser") `
               -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
 
             $baseUrl = "http://127.0.0.1:18080"
