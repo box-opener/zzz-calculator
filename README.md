@@ -127,7 +127,7 @@ v2 的有效词条默认读取米游社有效副属性方案；可自行勾选�
 
 当前计算内核只审定了**60级角色、满核心突破（核心7级）、60级音擎与S级15级驱动盘**。其他实际养成等级、未接入角色或装备仍保存源资料并显示原因，加载按钮不可用；不以满级或默认装备代替。未装备音擎、空驱动盘槽位保持为空。米游社显示的最终局外面板只作源资料参考，计算器沿用现有角色/装备模型组装面板；三、五影的技能等级加成在导入时还原为基础等级，避免重复加成。
 
-登录过期、隐私限制、验证码、实名/身份验证、限流和超时会显示对应提示。战绩验证码可在当前页面完成，实名/身份验证需在米游社 App 完成；失败或取消获取不覆盖已有缓存。当前接入仅支持国服 `prod_gf_cn`。扫码登录、由使用者完成验证码后的角色读取已通过真实账号联调；v3.0 整合版本通过后端 1,699 项、前端 227 项测试及生产构建。
+登录过期、隐私限制、验证码、实名/身份验证、限流和超时会显示对应提示。战绩验证码可在当前页面完成，实名/身份验证需在米游社 App 完成；失败或取消获取不覆盖已有缓存。当前接入仅支持国服 `prod_gf_cn`。扫码登录、由使用者完成验证码后的角色读取已通过真实账号联调；v3.0 整合版本通过后端 1,624 项、前端 227 项测试及生产构建。
 
 接口为 `POST /api/v1/miyoushe/characters`，请求包含字符串 `uid` 和 `cookie`，返回版本化的 `zzz-miyoushe-profile-v1` 资料；加载配置复用 `zzz-character-config-v2`。登录签名由 [genshin.py](https://github.com/seriaati/genshin.py) 处理，角色列表与装备读取依据 [ZZZeroUID 的接口说明](https://github.com/ZZZure/ZZZeroUID/blob/master/docs/API%E4%B8%8E%E5%AE%98%E6%96%B9%E8%AF%84%E5%88%86%E8%AF%B4%E6%98%8E.md) 和 [SDK 角色模型](https://github.com/seriaati/genshin.py/blob/master/genshin/models/zzz/character.py)；技能有效等级还原及副词条强化次数分别参考 [Seelie 同步脚本](https://greasyfork.org/en/scripts/544867-zzz-seelie-%E6%95%B0%E6%8D%AE%E5%90%8C%E6%AD%A5/code) 和 [Enka→米游社字段转换](https://github.com/ZZZure/ZZZeroUID/blob/master/ZZZeroUID/utils/enka_to_mys.py)。源资料转换不修改项目规则文档或伤害公式。
 
