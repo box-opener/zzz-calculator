@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from math import prod
+from math import ceil, prod
 
 from core.types import (
     AllCondition,
@@ -602,6 +602,8 @@ def apply_matched_modifiers(
             if isinstance(application, MatchedEffectApplication)
         },
     )
+    if panel_traces:
+        snapshots = _settle_hp_increases(snapshots, initial_character_snapshots)
     event_modifiers = _normalize_event_modifiers(
         base_calculation_modifiers,
         rule_modifiers,
@@ -732,6 +734,7 @@ def apply_global_panel_effects(
             applied_ids.update(effect_ids)
             traces.extend(panel_traces)
 
+    snapshots = _settle_hp_increases(snapshots, initial_character_snapshots)
     # Resolve current-panel derived values only after the ordinary panel pass.
     # Conditions are evaluated against that final ordinary settlement panel as
     # well, so a threshold cannot accidentally read a pre-equipment value.
@@ -859,7 +862,7 @@ def apply_global_panel_effects(
                 traces.extend(effect_traces)
 
     return ModifierApplicationResult(
-        character_snapshots=snapshots,
+        character_snapshots=_settle_hp_increases(snapshots, initial_character_snapshots),
         event_modifiers=(),
         applied_panel_effect_ids=frozenset(applied_ids),
         panel_traces=tuple(traces),
@@ -2006,6 +2009,29 @@ def _event_modifier(
         value=value,
         snapshot_rule=effect.rule.snapshot_rule,
     )
+
+
+def _settle_hp_increases(
+    snapshots: tuple[CharacterSnapshot, ...],
+    initial: tuple[InitialCharacterSnapshot, ...],
+) -> tuple[CharacterSnapshot, ...]:
+    """Round the combined HP gain once, before current-HP conversions.
+
+    Preserve manual initial panels and individual source amounts. Discard
+    floating point noise near an integer before rounding the gain upward.
+    """
+    base_hp = {s.character_id: s.initial_stats.hp for s in initial}
+    result = []
+    for snapshot in snapshots:
+        base = base_hp.get(snapshot.character_id)
+        stats = snapshot.settlement_stats
+        if isinstance(base, Resolved) and isinstance(stats.hp, Resolved):
+            gain = round(stats.hp.value - base.value, 9)
+            if gain > 0:
+                hp = Resolved(base.value + ceil(gain))
+                snapshot = replace(snapshot, settlement_stats=replace(stats, hp=hp))
+        result.append(snapshot)
+    return tuple(result)
 
 
 def _apply_panel_effects_to_recipients(

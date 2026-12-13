@@ -1,6 +1,8 @@
 """Roxy, Severian and Robin. All triggers describe the currently selected hit."""
 
 from dataclasses import replace
+from ...ids import DamageEventSemanticId
+from ...scenario import WIND_WEATHERED
 from core.types import (
     AnyFilter,
     CalculationNode as N,
@@ -13,6 +15,7 @@ from core.types import (
     EffectOperation,
     Element,
     ElementFilter,
+    EventTemplateId,
     GuaranteedCritEffect,
     ScenarioParameterRangeCondition,
     SkillGroup,
@@ -34,9 +37,8 @@ def wind_state(b, wind_owners):
         ),
         b.owner,
     )
-    winded = None
-    if provider == b.owner or b.owner == "character:1621":
-        winded = b.condition("winded", "目标处于队伍施加的风化")
+    b.conditions.append(WIND_WEATHERED)
+    winded = WIND_WEATHERED.condition_id
     if provider == b.owner:
         b.mod(
             "wind-bonus",
@@ -60,6 +62,7 @@ def wind_state(b, wind_owners):
         f"{b.raw.name}·乱流（当前非风异常记录）",
         (),
         1.0,
+        when=(winded,),
         make=lambda ref: TurbulenceDamageEventTemplate(
             replace(
                 ref,
@@ -153,7 +156,9 @@ def roxy(b, winded):
             filters=(direct, element_scope_filter(el)),
             when=(winded, *current),
         )
-    b.mod("damage", "60级自身增伤", N.DAMAGE_NORMAL_BONUS, 0.8, "extra")
+    level = b.config.character_level
+    b.mod("damage", f"{level}级自身增伤", N.DAMAGE_NORMAL_BONUS,
+          min(800, 80 + level * 12) / 1000, "extra")
     b.mod(
         "stun",
         "队伍攻击命中后的失衡易伤",
@@ -170,7 +175,8 @@ def roxy(b, winded):
         20,
         "extra",
         team=True,
-        filters=(ElementFilter(Element.WIND),),
+        filters=(ElementFilter(Element.WIND),
+                 DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY)),
     )
     b.mod(
         "resistance",
@@ -321,10 +327,17 @@ def severian(b, wind_ally):
     )
     if b.cinema >= 1:
         # Replacement uses Chain damage and curve, without an extra entry hit.
+        original = b.templates["1631012"]
+        ref = replace(original.ref,
+            template_id=EventTemplateId("template:character:1631:entry-chain:main"),
+            semantic_id=DamageEventSemanticId("event:character:1631:entry-chain:main"),
+            label="清场时刻·一影替换为连携技（非重击）")
+        b.templates["entry-chain"] = replace(original, ref=ref)
         b.entries["entry-chain"] = replace(
             b.entries["1631012"],
+            main_damage_event=ref,
             entry_id=f"move-entry:{b.owner}:entry-chain",
-            display_name="清场时刻·一影替换为连携技",
+            display_name=ref.label,
             original_text=b.raw.mindscapes[0].description,
         )
 
@@ -361,7 +374,7 @@ def robin(b, stun_allies):
             f"attack-{ally}",
             "击破角色攻击力",
             N.CHARACTER_COMBAT_ATTACK_FLAT_BONUS,
-            800,
+            min(800, 80 + 12 * b.config.character_level),
             "extra",
             panel=True,
             recipient=ally,

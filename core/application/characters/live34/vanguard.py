@@ -9,8 +9,6 @@ from core.types import (
     DamageTypeFilter,
     EffectOperation,
     NotFilter,
-    ScenarioParameterDerivedValue,
-    Resolved,
 )
 
 SHARP = DamageTypeFilter(DamageType.SHARPENED)
@@ -28,28 +26,21 @@ def claret(b):
     marked = b.condition("scarlet", "处于猩红铭刻")
     dodge = b.condition("dodge", "锻星或伏钺期间已触发极限闪避")
     edge = b.condition("edge", "毁伤触发的残锋生效")
-    always = b.scope("1611020", "1611021", "1611027", "1611028", "1611030")
-    for key, filters, when in (
-        ("move", (always,), ()),
-        ("marked", (NotFilter(always),), (marked,)),
-    ):
-        b.mod(
-            f"crit-{key}",
-            "猩红铭刻或指定招式·暴击率",
-            N.CHARACTER_CURRENT_CRIT_RATE,
-            b.number("期间，暴击率提升"),
-            filters=filters,
-            when=when,
-        )
-        b.mod(
-            f"ignore-{key}",
-            "猩红铭刻或指定招式·无视电抗",
-            N.DAMAGE_RESISTANCE_IGNORE,
-            0.18,
-            2,
-            filters=filters,
-            when=when,
-        )
+    b.child(
+        "free", "连携或终结·单体毁伤", ("1611020", "1611021"), b.ratio("1611013"), 6, copy="1611013"
+    )
+    # C6 Destruction happens during the initiating Chain/Ultimate. It keeps
+    # its own neutral identity and only shares the during-action bonuses.
+    during = b.scope("1611020", "1611021", "1611027", "1611028", "1611030", "free")
+    rate = b.number("期间，暴击率提升")
+    b.mod("crit-marked", "猩红铭刻·暴击率", N.CHARACTER_CURRENT_CRIT_RATE,
+          rate, panel=True, when=(marked,))
+    b.mod("crit-move", "指定招式期间·暴击率", N.CHARACTER_CURRENT_CRIT_RATE,
+          rate, filters=(during,), unless=(marked,))
+    b.mod("ignore-marked", "猩红铭刻·无视电抗", N.DAMAGE_RESISTANCE_IGNORE,
+          0.18, 2, when=(marked,))
+    b.mod("ignore-move", "指定招式期间·无视电抗", N.DAMAGE_RESISTANCE_IGNORE,
+          0.18, 2, filters=(during,), unless=(marked,))
     b.mod(
         "dodge",
         "锻星与伏钺闪避后增伤",
@@ -96,9 +87,6 @@ def claret(b):
         "1611014",
         copy="1611013",
         parameter=count,
-    )
-    b.child(
-        "free", "连携或终结·单体毁伤", ("1611020", "1611021"), ratio, 6, copy="1611013"
     )
     b.mod(
         "destruction",
@@ -169,8 +157,8 @@ def sunbringer(b):
         copy="1601114",
         parameter=marks,
     )
-    # The mark is measured in final damage. Only a detonating hit deducts HP.
-    detonators = b.scope("1601007", "1601011")
+    # Accumulation is reported alongside the hit, without replaying detonation.
+    first_bonus_moves = b.scope("1601007", "1601011")
     special = b.scope("1601015", "1601107", "1601007", "1601111", "1601011")
     destruction = b.scope("1601114", "destruction")
     b.mod("ember", "指定招式·积攒烬痕", N.EMBER_RATE, 0.6, filters=(special,))
@@ -219,25 +207,6 @@ def sunbringer(b):
         N.EMBER_BONUS,
         0.65,
         4,
-        filters=(detonators,),
+        filters=(first_bonus_moves,),
         when=(first,),
-    )
-    previous = b.parameter("stored", "本次招式前目标已有烬痕量", None)
-    b.mod(
-        "stored",
-        "烬灭·清算已有烬痕",
-        N.EMBER_STORED,
-        ScenarioParameterDerivedValue(previous, Resolved(1.0)),
-        filters=(detonators,),
-    )
-    b.mod(
-        "detonate", "烬灭·清算本次烬痕", N.EMBER_DETONATION, 1.0, filters=(detonators,)
-    )
-    b.mod(
-        "echo",
-        "特殊永昼之炬·仅追加本次终结技烬痕的80%",
-        N.EMBER_DETONATION,
-        0.8,
-        6,
-        filters=(b.scope("1601011"),),
     )

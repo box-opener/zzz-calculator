@@ -7,7 +7,8 @@ snapshot, preserving unresolved values and provenance instead of guessing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal
 import math
 from typing import Iterable
 
@@ -70,6 +71,14 @@ class ResolvedBuild:
     def complete(self) -> bool:
         return not self.unresolved and not any(item.blocking for item in self.diagnostics)
 
+
+# These stats cross the equipment -> combat boundary in whole points.
+# Ratios and energy regeneration retain their native precision.
+_WHOLE_POINT_STATS = frozenset({
+    CharacterStat.ATTACK, CharacterStat.HP, CharacterStat.DEFENSE,
+    CharacterStat.IMPACT, CharacterStat.ANOMALY_MASTERY,
+    CharacterStat.ANOMALY_PROFICIENCY, CharacterStat.PENETRATION_FLAT,
+})
 
 _SCALAR_FIELDS: tuple[tuple[CharacterStat, str], ...] = (
     (CharacterStat.HP, "hp"),
@@ -134,6 +143,14 @@ def _assemble_equipment_build(
 ) -> ResolvedBuild:
     base_stats = definition.base_stats
     diagnostics, unresolved = _validate_stats(base_stats, definition.character_id)
+    # Preserve raw growth records and manual final panels. Round once at
+    # the white-stat boundary, then once after all equipment contributions.
+    whole = {}
+    for stat, name in _SCALAR_FIELDS:
+        source = getattr(base_stats, name)
+        if stat in _WHOLE_POINT_STATS and isinstance(source, Resolved) and math.isfinite(source.value):
+            whole[name] = Resolved(float(math.floor(source.value)))
+    base_stats = replace(base_stats, **whole)
     traces: list[BuildContributionTrace] = []
     unresolved_list = list(unresolved)
     diagnostics_list = list(diagnostics)
@@ -303,6 +320,16 @@ def _assemble_scalar(
             unresolved,
             diagnostics,
         )
+    if stat in _WHOLE_POINT_STATS:
+        # Add the individual decimal rates before truncation. A binary sum
+        # like 0.06 + 0.12 + ... must not cost a point at an integer boundary.
+        rates = sum((Decimal(str(item.value.value)) for item in contributions
+                     if item.layer is BuildContributionLayer.OUT_OF_COMBAT_PERCENT), Decimal(0))
+        white = math.floor(base_numeric + white_add)
+        # HP rounds the combined green value up, never per disc.
+        round_extra = math.ceil if stat is CharacterStat.HP else math.floor
+        extra = round_extra(white * rates + Decimal(str(flat_add)))
+        return Resolved(float(white + extra)), traces, unresolved, diagnostics
     return (
         Resolved((base_numeric + white_add) * (1.0 + percent_add) + flat_add),
         traces,

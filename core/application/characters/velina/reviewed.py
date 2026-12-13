@@ -5,6 +5,7 @@ from __future__ import annotations
 from core.types import AnomalyRecordId, CharacterId, DamageTag, Element, MoveId, SkillGroup
 
 from ...ids import ScenarioConditionId, ScenarioParameterId
+from ...scenario import WIND_WEATHERED
 from ...moves import MultiplierRelation
 from ..nanoka_compiler import (
     NanokaDamageParameterSpec,
@@ -17,7 +18,7 @@ VELINA_ID = CharacterId("character:1561")
 VELINA_WIND_RECORD_ID = AnomalyRecordId("anomaly:character:1561:wind-weathering")
 
 CINEMA4_ATTACK_ACTIVE = ScenarioConditionId("condition:velina:cinema4-attack-active")
-ENEMY_WIND_WEATHERED = ScenarioConditionId("condition:velina:enemy-wind-weathered")
+ENEMY_WIND_WEATHERED = WIND_WEATHERED.condition_id
 MICRO_CYCLONE_DISSIPATING = ScenarioConditionId(
     "condition:velina:micro-cyclone-dissipating"
 )

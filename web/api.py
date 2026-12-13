@@ -382,6 +382,16 @@ def preview_definition(payload: dict[str, Any] = Body(default={})) -> JSONRespon
         )
 
 
+@app.post("/api/v1/moves/rules")
+def preview_move_rules(payload: dict[str, Any] = Body(default={})) -> JSONResponse:
+    from core.presentation.calculation_service import calculate_payload
+
+    try:
+        return JSONResponse(content=calculate_payload(payload, preview_rules=True))
+    except (TypeError, ValueError, KeyError) as exc:
+        return JSONResponse(status_code=400, content={"diagnostics": [{"message": str(exc)}]})
+
+
 @app.post("/api/v1/moves/calculate")
 def calculate_move(payload: dict[str, Any] = Body(default={})) -> JSONResponse:
     try:

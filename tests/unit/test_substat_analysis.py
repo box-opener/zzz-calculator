@@ -28,7 +28,7 @@ def test_extra_roll_uses_white_attack_and_flat_layers_without_changing_the_build
     rows={r['stat']:r for r in result['substat_gains'][0]['rows']}
     assert raw == original
     assert len(rows) == len(DRIVE_DISC_SUBSTAT_VALUES)
-    assert rows['attack-percent']['modes']['expected']['gain_ratio'] == pytest.approx(.03)
+    assert rows['attack-percent']['modes']['expected']['gain_ratio'] == pytest.approx(28 / 938)
     assert 0 < rows['attack-flat']['modes']['expected']['gain_ratio'] < .03
     assert rows['penetration-flat']['modes']['expected']['gain_ratio'] > 0
     assert rows['anomaly-proficiency-flat']['modes']['expected']['delta'] == 0

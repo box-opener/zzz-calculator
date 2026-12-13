@@ -303,8 +303,8 @@ def test_orphie_focus_panel_uses_owners_initial_regeneration_for_all_recipients(
             item["character_id"]: item["stats"]["attack"]
             for item in result["resolved_character_snapshots"]
         }
-        assert snapshots["character:1301"] == pytest.approx(929.7586 + bonus)
-        assert snapshots[koleda] == pytest.approx(_panel_stats(koleda)["attack"] + bonus)
+        assert snapshots["character:1301"] == pytest.approx(929 + bonus)
+        assert snapshots[koleda] == pytest.approx(int(_panel_stats(koleda)["attack"]) + bonus)
 
     signature = _calculate(
         _payload(
@@ -321,10 +321,10 @@ def test_orphie_focus_panel_uses_owners_initial_regeneration_for_all_recipients(
     }
     assert snapshots["character:1301"]["energy_regen"] == pytest.approx(2.496)
     assert snapshots["character:1301"]["attack"] == pytest.approx(
-        929.7586 + 713.0 + 459.2
+        929 + 713.0 + 459.2
     )
     assert snapshots[koleda]["attack"] == pytest.approx(
-        _panel_stats(koleda)["attack"] + 459.2
+        int(_panel_stats(koleda)["attack"]) + 459.2
     )
 
 

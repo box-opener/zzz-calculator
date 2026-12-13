@@ -19,6 +19,9 @@ from core.types import (
     Element,
     ElementFilter,
     EnemyStateFilter,
+    EventTemplateId,
+    EventTemplateIdFilter,
+    NotFilter,
     MoveId,
     NoCritRule,
     SkillGroup,
@@ -423,6 +426,7 @@ def kafka(b):
         filters=(
             EnemyStateFilter(StateId("state:enemy:stunned")),
             DamageTagFilter(DamageTag.CHAIN_ATTACK),
+            NotFilter(EventTemplateIdFilter(EventTemplateId("template:character:1631:entry-chain:main"))),
         ),
     )
     arcs.append("chain-trigger")

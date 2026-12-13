@@ -434,7 +434,7 @@ def test_hugo_current_team_attack_and_chain_additional_ability_scopes() -> None:
             item for item in result["resolved_character_snapshots"]
             if item["character_id"] == str(HUGO_ID)
         )
-        assert snapshot["stats"]["attack"] == pytest.approx(panel["attack"] + bonus)
+        assert snapshot["stats"]["attack"] == pytest.approx(int(panel["attack"]) + bonus)
 
     chain_base = _calculate(
         _payload("move-entry:character:1291:chain-attack", supporting=("character:1141",))

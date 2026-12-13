@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 import re
 
+from ...element_scope import ATTACK_HIT_TYPES
 from core.types import (
     AnyFilter,
     CalculationNode,
@@ -779,12 +780,7 @@ def compile_nicole(
                             ),
                             target=EffectTarget.ENEMY,
                             filters=(
-                                AnyFilter(
-                                    (
-                                        DamageTypeFilter(DamageType.DIRECT),
-                                        DamageTypeFilter(DamageType.PENETRATION),
-                                    )
-                                ),
+                                ATTACK_HIT_TYPES,
                             ),
                         ),
                     ),

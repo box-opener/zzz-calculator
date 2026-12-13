@@ -1,3 +1,4 @@
+import { togglePortrait } from "./characterLibrary";
 import { describe, expect, it } from "vitest";
 import { filterCharacterCatalog, isCharacterSelectable, sortCharactersById } from "./characterLibrary";
 
@@ -25,8 +26,14 @@ describe("character library", () => {
     expect(filterCharacterCatalog(catalog, { query: "二号" }).map((item) => item.character_id)).toEqual(["character:two"]);
   });
 
-  it("marks active members disabled while allowing replacement candidates", () => {
-    expect(isCharacterSelectable("character:one", ["character:one", "character:two"])).toBe(false);
-    expect(isCharacterSelectable("character:three", ["character:one", "character:two", "character:four"])).toBe(true);
+  it("keeps active members clickable and locks new candidates at capacity", () => {
+    expect(isCharacterSelectable("character:one", ["character:one", "character:two"])).toBe(true);
+    expect(isCharacterSelectable("character:three", ["character:one", "character:two", "character:four"])).toBe(false);
   });
+});
+
+it("holds a vacant middle position for its next pick", () => {
+  const a = togglePortrait(["a","b","c"],null,"b");
+  expect(a).toEqual({slots:["a","","c"],target:1});
+  expect(togglePortrait(a.slots,a.target,"d")).toEqual({slots:["a","d","c"],target:null});
 });

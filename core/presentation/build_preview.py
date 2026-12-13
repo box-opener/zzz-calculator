@@ -98,6 +98,7 @@ def out_of_combat_penetration_force(snapshot: CharacterSnapshot) -> float | None
         PenetrationForceInput(
             current_attack=stats.attack.value,
             current_max_hp=stats.hp.value,
+            initial_stats=stats,
         )
     )
     return (

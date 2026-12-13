@@ -345,7 +345,7 @@ def test_billy_signature_engine_current_physical_state_uses_r5_value() -> None:
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["resolved_character_snapshots"][0]["stats"]["attack"] == pytest.approx(
-        1764.095625
+        1763
     )
     assert _breakdown(_event(result), "non-crit", "damage.normal-bonus-region") == pytest.approx(
         1.575

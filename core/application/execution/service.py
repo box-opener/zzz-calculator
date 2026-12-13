@@ -480,6 +480,7 @@ class DirectMoveApplicationService:
             ]
         ] = [(main_event, (main_event.template_id,), main_matches, panel_application)]
         seen_semantics = {main_event.semantic_id}
+        triggered_once: set[EffectId] = set()
         settled_damage_values = {}
         turbulence_triggers = {}
         candidates = ()
@@ -562,6 +563,9 @@ class DirectMoveApplicationService:
                     continue
                 if not isinstance(effect_application.effect, EventCreationEffect):
                     continue
+                creation = effect_application.effect
+                if creation.result.once_per_move and creation.rule.effect_id in triggered_once:
+                    continue
                 child_template = (
                     _find_template(
                         request,
@@ -610,6 +614,8 @@ class DirectMoveApplicationService:
                 if created is None:
                     continue
                 child, child_ancestry = created
+                if creation.result.once_per_move:
+                    triggered_once.add(creation.rule.effect_id)
                 if turbulence_parent is not None:
                     turbulence_lineage[child.semantic_id] = turbulence_parent
                 if isinstance(child.event, PolarDisorderDamageEvent):
@@ -618,7 +624,7 @@ class DirectMoveApplicationService:
                         application.character_snapshots,
                         rule_items,
                         self._matcher,
-                        application.applied_panel_effect_ids,
+                        panel_application.applied_panel_effect_ids,
                     )
                     move_diagnostics.extend(polar_source_diagnostics)
                 child_history, child_history_diagnostics = _history_records_for_event(
@@ -628,7 +634,7 @@ class DirectMoveApplicationService:
                     (),
                     matcher=self._matcher,
                     rule_items=rule_items,
-                    applied_panel_effect_ids=application.applied_panel_effect_ids,
+                    applied_panel_effect_ids=panel_application.applied_panel_effect_ids,
                 )
                 request = replace(request, history_records=child_history)
                 if request.history_record_mode is HistoryRecordMode.STATIC_SINGLE_CHARACTER:
@@ -862,6 +868,7 @@ class DirectMoveApplicationService:
             element=calculation_event.metadata.element,
             status=calculation.status,
             result=calculation.result,
+            dealer_id=str(calculation_event.metadata.damage_dealer),
             diagnostics=all_diagnostics,
             repeat_count=instantiated.repeat_count,
             crit_capability=_crit_capability(

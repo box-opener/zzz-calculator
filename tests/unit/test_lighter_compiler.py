@@ -397,7 +397,7 @@ def test_lighter_yang_uses_continuous_impact_scaling_and_cinema2_applies_120_per
     )
     c0_impact_result = client.post("/api/v1/moves/calculate", json=c0_with_impact)
     assert c0_impact_result.status_code == 200, c0_impact_result.text
-    assert _expected(c0_impact_result.json()) / base_value == pytest.approx(1.36996)
+    assert _expected(c0_impact_result.json()) / base_value == pytest.approx(1.366)
 
     c2_with_impact = _payload(
         entry_id,
@@ -410,13 +410,13 @@ def test_lighter_yang_uses_continuous_impact_scaling_and_cinema2_applies_120_per
     )
     c2_impact_result = client.post("/api/v1/moves/calculate", json=c2_with_impact)
     assert c2_impact_result.status_code == 200, c2_impact_result.text
-    assert _expected(c2_impact_result.json()) / base_value == pytest.approx(1.443952)
+    assert _expected(c2_impact_result.json()) / base_value == pytest.approx(1.4392)
 
     snapshot = next(
         item for item in c2_impact_result.json()["resolved_character_snapshots"]
         if item["character_id"] == LIGHTER
     )
-    assert snapshot["stats"]["impact"] == pytest.approx(193.992)
+    assert snapshot["stats"]["impact"] == pytest.approx(193.2)
 
     capped_base = _payload(
         entry_id,
@@ -494,7 +494,7 @@ def test_lighter_cinema6_fire_impact_scales_from_current_impact_and_follows_pare
     scaled = client.post("/api/v1/moves/calculate", json=with_core_impact)
     assert scaled.status_code == 200, scaled.text
     child = scaled.json()["events"][1]
-    assert child["common_application_trace"]["event_multiplier_modifiers"][0]["value"] == pytest.approx(1.47984)
+    assert child["common_application_trace"]["event_multiplier_modifiers"][0]["value"] == pytest.approx(1.464)
 
     capped = client.post(
         "/api/v1/moves/calculate",

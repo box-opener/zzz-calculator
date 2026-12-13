@@ -6,9 +6,11 @@ import ModalFrame from "./components/ModalFrame";
 import { withSignatureDefaults } from "./state/signatureDefaults";
 import { editedTeamCharacter } from "./state/workbench";
 import PanelStatBreakdown, { type PanelStatBreakdownValue } from "./components/PanelStatBreakdown";
+import DamageRegions from "./components/DamageRegions";
 import EventTraceDetails, { type EventTraceEnvelope } from "./components/EventTraceDetails";
 import NumberField from "./components/NumberField";
 import WEnginePicker from "./components/WEnginePicker";
+import PortraitChoice from "./components/PortraitChoice";
 import MiyoushePanel from "./components/MiyoushePanel";
 import EffectiveStatsPanel from './components/EffectiveStatsPanel';
 import EndgamePanel from './components/EndgamePanel';
@@ -62,10 +64,10 @@ import {
   serializeCharacterConfig,
   type CharacterConfig,
 } from "./state/equipmentConfig";
-import { filterCharacterCatalog, isCharacterSelectable } from "./state/characterLibrary";
+import { filterCharacterCatalog, isCharacterSelectable, togglePortrait } from "./state/characterLibrary";
 import { aggregateEditorViews } from "./state/editorAggregation";
-import { draftValue, readDraft, saveDraft } from "./state/sessionDraft";
-import { calculationNodeLabel, formatMultiplierPercent, readRuleLabel, ruleModifierSummary, cleanRuleText, traceName, type RuleModifier } from "./state/calculationDisplay";
+import { draftValue, readDraft, saveDraft, WEATHERED } from "./state/sessionDraft";
+import { calculationNodeLabel, formatMultiplierPercent, ruleModifierSummary, cleanRuleText, traceName, type RuleModifier } from "./state/calculationDisplay";
 import {
   disorderDurationControl,
   disorderDurationExtraRuleId,
@@ -324,6 +326,7 @@ type CalculationDiagnostic = {
 };
 
 type CalculationEventMode = {
+  ember_gain?: number | null;
   value: number | null;
   known_value: number | null;
   status: string;
@@ -334,6 +337,7 @@ type CalculationEventMode = {
 };
 
 type CalculationEvent = {
+  dealer_id?:string|null;
   semantic_id: string;
   label: string;
   damage_type: string;
@@ -346,6 +350,11 @@ type CalculationEvent = {
   common_application_trace: EventTraceEnvelope | null;
 };
 
+type SkillPreview = {
+  rules: string[]; conditions: string[]; parameters: string[]; controls: string[];
+  conversions: Record<string, number>;
+};
+
 type CalculationView = {
   turbulence_candidates?: { trigger_id: string; semantic_id: string; selected: boolean; value: number|null; multiplier: number|null }[];
   scenario_provenance?:EndgameEditor['provenance'];
@@ -353,7 +362,7 @@ type CalculationView = {
   move_entry_id: string;
   display_modes?: string[];
   events: CalculationEvent[];
-  totals: Record<string, { value: number | null; complete: boolean; diagnostics: { message: string }[] }>;
+  totals: Record<string, { value: number | null; ember_gain?:number|null; complete: boolean; diagnostics: { message: string }[] }>;
   diagnostics: CalculationDiagnostic[];
   resolved_character_snapshots: { character_id: string; stats: Record<string, number | null | Record<string, number | null>> }[];
   panel_traces: { recipient_character_id: string; effect_id: string; source_label: string | null; source_type: string | null; resolved_value: number; modifier_path: string }[];
@@ -411,8 +420,8 @@ function App() {
   const [draft] = useState(readDraft);
   const [draftFailed, setDraftFailed] = useState(false);
   const [teamState, dispatchTeam] = useReducer(teamReducer, draftValue(draft, "teamState", createTeamState([])));
-  const [importSlot, setImportSlot] = useState<number | null>(null);
   const [prismSource, setPrismSource] = useState(draftValue(draft, "prismSource", ""));
+  const [showEmber,setShowEmber] = useState(draftValue(draft,"showEmber",true));
   const [windMode, setWindMode] = useState(draftValue(draft, "windMode", "auto"));
   const [windSeconds, setWindSeconds] = useState(draftValue(draft, "windSeconds", 5));
   const [windHalfTick, setWindHalfTick] = useState(draftValue(draft, "windHalfTick", ""));
@@ -460,6 +469,8 @@ function App() {
   const [enemyDefense, setEnemyDefense] = useState(draftValue(draft,"enemyDefense", 857));
   const [enemyResistances, setEnemyResistances] = useState(draftValue(draft,"enemyResistances", INITIAL_ENEMY_RESISTANCES));
   const [stunVulnerability, setStunVulnerability] = useState(draftValue(draft,"stunVulnerability", 0.5));
+  const [rulePreview,setRulePreview] = useState<{move:string; data:SkillPreview} | null>(null);
+  const [previewIssue,setPreviewIssue] = useState("");
   const [calculation, setCalculation] = useState<CalculationView | null>(null);
   const [calculatedFingerprint, setCalculatedFingerprint] = useState('');
   const [calculationContext,setCalculationContext]=useState<{operator:string;target:string;time:string}|null>(null);
@@ -479,6 +490,7 @@ function App() {
   const [resultDetail, setResultDetail] = useState<'panels'|'snapshots'|'diagnostics'|'build'|null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [pickerSlots, setPickerSlots] = useState<string[]>(["","",""]);
   const [librarySlot, setLibrarySlot] = useState<number | null>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [librarySpecialty, setLibrarySpecialty] = useState("");
@@ -561,7 +573,7 @@ function App() {
     if (targetMode === "normal") draftSelection.current = null;
     else if (endgameSelection && endgameEditor) draftSelection.current = { ...endgameSelection, enemy_overrides: endgameEnemyOverrides };
     const ok = saveDraft({
-      teamState, prismSource, windMode, windSeconds, windHalfTick, remielleSourceSlotOverrides,
+      teamState, showEmber, prismSource, windMode, windSeconds, windHalfTick, remielleSourceSlotOverrides,
       moveEntryId, configs, conditionValues, parameterValues, triggerActors,
       stacks, characterLevels, wengineSelections, driveDiscSelections, enemyLevel,
       enemyId, enemyVariantId, enemyDefenseAutomatic, manualResistanceElements, manualEnemyFields,
@@ -650,12 +662,13 @@ function App() {
     && Number(configs["character:1651"]?.cinema_level ?? 0) >= 4
     && conditionValuesRef.current["condition:character:1651:chain-ready"] === true
     && conditionValuesRef.current["condition:character:1651:target-has-anomaly"] === true
-    && selectedPolarMove?.skill_group === "chain-attack" && enemyIsStunned;
+    && selectedPolarMove?.skill_group === "chain-attack" && enemyIsStunned
+    && moveEntryId !== "move-entry:character:1631:entry-chain";
   const showKafkaSource = kafkaChain || currentOperatorId === "character:1651"
     && yanagiAnomalySources.length > 0
     && (["arc", "chain-arc"].some(key => moveEntryId === `move-entry:character:1651:${key}`)
       || (conditionValuesRef.current["condition:character:1651:target-has-anomaly"] === true
-        && ["1651004", "1651005", "1651008", "1651019", "1651012", "1651013"].some(
+        && ["1651004", "1651005", "1651008", "1651019", "1651013"].some(
           key => moveEntryId === `move-entry:character:1651:${key}`)));
   const showPolarSource = showYanagiPolarSource || showNangongPolarSource || showKafkaSource;
   const effectivePolarAnomalySource = selectedYanagiAnomalySource(
@@ -748,6 +761,7 @@ function App() {
   );
   const selectedMove = operatorMoves.find((move) => move.entry_id === moveEntryId);
   const characterNames = Object.fromEntries(characters.map(c=>[c.character_id,c.display_name]));
+  const hasSunbringer = teamIds.includes("character:1601");
   const hasWind = characters.some(c=>teamIds.includes(c.character_id) && c.element==="wind");
   const windSources = hasWind ? teamIds.flatMap(owner => (editorViews[owner]?.moves ?? [])
     .filter(move=>move.damage_type==="disorder" && move.element && move.element!=="wind")
@@ -759,7 +773,18 @@ function App() {
   const windRemaining = windTime
     ? (parameterValues[windTime.parameter_id] ?? windTime.value ?? 0)/timeUnits + (windHalfTick === windTime.parameter_id ? 0.5 : 0)
     : windSeconds;
-  const windRuleIds = allRules.filter(rule => /:wind-triggered-turbulence-candidate$|^rule:character:(1621|1631):turbulence$/.test(rule.rule_id)).map(r=>r.rule_id);
+  const autoWeathered = !!windSource && windMode === "auto" && !(WEATHERED in explicitConditionValuesRef.current);
+  // Automatic Weathering must enable the same dependent rules as manually
+  // checking it, including Wind damage on a follow-up cyclone.
+  const windRuleIds = new Set(allRules.filter(rule => {
+    if (!windSource || rule.eligibility !== "eligible") return false;
+    if (windMode !== "auto") return /:wind-triggered-turbulence-candidate$|^rule:character:(1621|1631):turbulence$/.test(rule.rule_id);
+    return autoWeathered && rule.condition_ids.includes(WEATHERED)
+      && rule.condition_ids.every(id=>id===WEATHERED || conditionValues[id]===true)
+      && rule.condition_not_ids.every(id=>conditionValues[id]!==true);
+  }).map(rule=>rule.rule_id));
+  const activeRuleIds = new Set(enabledRules);
+  for (const id of windRuleIds) if (!disabledRules.has(id)) activeRuleIds.add(id);
   const selectWindSource = (id: string) => {
     const source = windSources.find(s=>s.move.entry_id===id);
     if (!source) { setWindMode("auto"); return; }
@@ -895,9 +920,12 @@ function App() {
             team_character_ids: normalizedTeam,
             primary_character_id: normalizedOperator,
             condition_values: previewConditionSource,
-            compile_config: owner === "character:1581"
-              ? { ...(configSource[owner] ?? {}), formation_character_ids: normalizedTeam }
-              : configSource[owner] ?? {},
+            compile_config: {
+              ...configSource[owner],
+              ...(owner === "character:1581" ? { formation_character_ids: normalizedTeam } : {}),
+              ...(["character:1621", "character:1661"].includes(owner)
+                ? { character_level: characterLevelsSource[owner] ?? 60 } : {}),
+            },
           }),
           signal: abortController.signal,
         })),
@@ -1063,14 +1091,13 @@ function App() {
   const loadMiyousheCharacter = (config: CharacterConfig, source: MiyousheCharacter) => {
     const id = config.character_id;
     if (!characters.some((c) => c.character_id === id)) return;
-    const slot = importSlot ?? Math.max(0, teamIds.indexOf(currentOperatorId));
-    const append = slot >= teamIds.length && teamIds.length < 3;
-    const nextTeam = teamIds.includes(id) ? [...teamIds]
-      : append ? [...teamIds, id] : teamIds.map((c, i) => i === slot ? id : c);
-    if (!teamIds.includes(id)) dispatchTeam(append
-      ? { type: "add-character", characterId: id }
-      : { type: "replace-character", slotIndex: slot, characterId: id });
-    dispatchTeam({ type: "set-current-operator", characterId: id });
+    if (librarySlot === null) return;
+    const picked=togglePortrait(pickerSlots,librarySlot,id);
+    const nextTeam=picked.slots.filter(Boolean);
+    const nextOperator=nextTeam.includes(currentOperatorId) ? currentOperatorId : nextTeam[0];
+    setPickerSlots(picked.slots);
+    setLibrarySlot(picked.target);
+    dispatchTeam({type:"set-roster",ids:nextTeam});
     const nextConfigs = { ...configs, [id]: { ...config.compile_config } };
     initializedEquipment.current.add(id);
     const nextWengines = { ...wengineSelections };
@@ -1086,7 +1113,7 @@ function App() {
     } }));
     calculationGeneration.current += 1;
     setCalculation(null); setCalculating(false);
-    void loadEditors(nextTeam, id, nextConfigs, conditionValuesRef.current, {}, nextWengines, nextDiscs, nextLevels);
+    void loadEditors(nextTeam, nextOperator, nextConfigs, conditionValuesRef.current, {}, nextWengines, nextDiscs, nextLevels);
   };
 
   const beginTeamSlotDrag = (slotIndex: number, event: ReactPointerEvent<HTMLElement>) => {
@@ -1132,8 +1159,11 @@ function App() {
     setDraggingTeamSlot(null);
   };
 
-  const openCharacterLibrary = (slotIndex: number) => {
-    setLibrarySlot(slotIndex);
+  const openCharacterLibrary = (slotIndex: number, imported=false) => {
+    setImportDialogOpen(imported);
+    const slots = [0,1,2].map(i=>teamIds[i] ?? "");
+    setPickerSlots(slots);
+    setLibrarySlot(!slots[slotIndex] ? slotIndex : teamIds.length < 3 ? teamIds.length : null);
     setLibraryQuery("");
     setLibrarySpecialty("");
     setLibraryElement("");
@@ -1147,13 +1177,11 @@ function App() {
   };
 
   const selectLibraryCharacter = (characterId: string) => {
-    if (librarySlot === null) return;
-    if (librarySlot < teamIds.length) {
-      applyTeamAction({ type: "replace-character", slotIndex: librarySlot, characterId });
-    } else {
-      applyTeamAction({ type: "add-character", characterId });
-    }
-    closeCharacterLibrary();
+    const picked=togglePortrait(pickerSlots,librarySlot,characterId);
+    setPickerSlots(picked.slots);
+    setLibrarySlot(picked.target);
+    applyTeamAction({type:"set-roster",ids:picked.slots.filter(Boolean)});
+    setLibraryQuery("");
   };
 
   const filteredLibraryCharacters = useMemo(() => {
@@ -1543,31 +1571,15 @@ function App() {
   const calculationFingerprint = JSON.stringify({team:teamIds,operator:currentOperatorId,configs,wengineSelections,driveDiscSelections,
     targetMode,endgameSelection,endgameEnemyOverrides,
     characterLevels,enemyId,enemyVariantId,enemyLevel,enemyDefense,enemyResistances,enemyIsStunned,stunVulnerability,enemyDamageReduction,
-    moveEntryId,windMode,windSeconds,windHalfTick,conditionValues,parameterValues,rules:[...enabledRules],stacks,triggerActors,
+    moveEntryId,windMode,windSeconds,windHalfTick,autoWeathered,conditionValues,parameterValues,rules:[...activeRuleIds],stacks,triggerActors,
     sources:[effectiveRemielleSourceSlots,effectivePolarAnomalySource,effectiveBurniceAnomalySource,effectiveGraceAnomalySource,effectiveDischargeAnomalySource]});
 
-  const calculate = async () => {
-    if (teamIds.length === 0 || !currentOperatorId || !moveEntryId || moveSelectionIssue) {
-      if (moveSelectionIssue) setDiagnostics([moveSelectionIssue]);
-      return;
-    }
-    if (targetMode!=='normal' && (!endgameSelection || !endgameEditor)){setDiagnostics(['请先完成终局场景读取。']);return;}
-    if (targetMode==='normal' && !selectedEnemyVariant) {setDiagnostics(['请先选择具有完整属性的真实怪物及变体。']); return;}
-    if (selectedMove?.element === 'luminance' && !('luminance' in (targetResistanceSource??{}))
-      && !manualResistanceElements.includes('luminance')) {
-      setDiagnostics(['Nanoka 未提供该怪物的流明抗性，请在敌人配置中输入并确认流明抗性后计算。']); return;
-    }
-    const calculationRequestGeneration: CalculationGeneration = {
-      calculation: ++calculationGeneration.current,
-      editor: editorGeneration.current,
-    };
-    setCalculating(true);
-    setDiagnostics([]);
-    try {
+  const movePayload = () => {
       const scenarioConditionValues = conditionValuesForViews(
         conditionValuesRef.current,
         allConditions,
       );
+      if (autoWeathered) scenarioConditionValues[WEATHERED] = true;
       const knownParameterIds = new Set(allParameters.map((item) => item.parameter_id));
       const requestParameterValues = Object.fromEntries(
         Object.entries(parameterValues).filter(([parameterId]) => (
@@ -1583,9 +1595,7 @@ function App() {
         remielleOrdinarySourceOptions,
         remielleId,
       );
-      const result = await jsonRequest<CalculationView>("/api/v1/moves/calculate", {
-        method: "POST",
-        body: JSON.stringify({
+      return {
           primary_character_id: requestTeam.primaryCharacterId,
           current_operator: currentOperatorId,
           supporting_character_ids: supportingIds,
@@ -1635,15 +1645,79 @@ function App() {
           condition_values: scenarioConditionValues,
           parameter_values: requestParameterValues,
           character_builds: buildPayloads(),
-          substat_analysis: teamIds,
           ...(targetMode!=='normal' && endgameSelection?{endgame_selection:{...endgameSelection,enemy_overrides:endgameEnemyOverrides}}:{}),
           enemy: { enemy_id: enemyId, variant_id:enemyVariantId, level: enemyLevel, initial_defense: enemyDefense, damage_resistance: enemyResistances, damage_reduction: enemyDamageReduction, stun_vulnerability_bonus: stunVulnerability, is_stunned: enemyIsStunned },
-          enabled_rule_item_ids: windSource && windMode !== "auto"
-            ? [...new Set([...enabledRules, ...windRuleIds.filter(id=>!disabledRules.has(id))])]
-            : [...enabledRules],
+          enabled_rule_item_ids: [...activeRuleIds],
           selected_trigger_inputs: Object.entries(triggerActors).filter(([, actor_id]) => actor_id).map(([input_id, actor_id]) => ({ input_id, actor_id })),
           rule_stack_counts: stacks,
-        }),
+        };
+  };
+
+  const previewBody = !loading && !libraryOpen && !moveSelectionIssue && (targetMode==="normal" || endgameEditor)
+    ? JSON.stringify(movePayload()) : null;
+  useEffect(()=>{
+    if (!previewBody) return;
+    const controller=new AbortController();
+    setPreviewIssue("");
+    const debounce=window.setTimeout(()=>{
+      void jsonRequest<SkillPreview>("/api/v1/moves/rules",{
+        method:"POST",body:previewBody,signal:controller.signal,
+      }).then(data=>{
+        if (!controller.signal.aborted) setRulePreview({move:moveEntryId,data});
+      }).catch((error:Error)=>{
+        if (controller.signal.aborted) return;
+        setRulePreview(null);
+        setPreviewIssue(error.message);
+      });
+    },120);
+    return ()=>{controller.abort();window.clearTimeout(debounce);};
+  },[previewBody,moveEntryId]);
+
+  const preview=rulePreview?.move===moveEntryId ? rulePreview.data : null;
+  const displayedRules=allRules.map(r=>windRuleIds.has(r.rule_id)
+    ? {...r, availability:"available", toggleable:true} : r).filter(r=>r.eligibility!=="ineligible" && preview?.rules.includes(r.rule_id)
+    && (showEmber || !r.modifiers.some(m=>m.node.startsWith("sharpened.ember-")))
+    && (r.availability==="available" || r.availability==="blocked"));
+  // Evelyn and Ju Fufu already expose their booleans as scenario switches.
+  // Keep only compile-time selectors which can change the selected move.
+  const displayedConfig = allConfigFields.filter(({owner,field})=>{
+    if (isCharacterProgressField(field) || !preview) return false;
+    if (field.field_id==="mingxin_active") return owner===currentOperatorId;
+    if (field.field_id==="entry_move_uses_linren") return owner===currentOperatorId &&
+      ["move-entry:ye:1431:ultimate-zhuyunjingting","move-entry:ye:1431:assist-zhaoying"].includes(moveEntryId);
+    if (field.field_id==="current_coloured_element") return moveEntryId.includes(":broad-cyclone-")
+      || preview.rules.some(rule=>rule.includes("storm-eye-broad-cyclone") || rule.endsWith("wind-triggered-turbulence-candidate"));
+    return field.field_type!=="boolean";
+  });
+  const displayedConditions=visibleScenarioConditions.filter(c=>preview?.conditions.includes(c.condition_id)
+    && (showEmber || c.condition_id!=="condition:character:1601:first")
+    && !(windSource && windMode!=="auto" && c.condition_id===WEATHERED));
+  const displayedParameters=allParameters.filter(p=>preview?.parameters.includes(p.parameter_id));
+  const displayedTriggers=allTriggers.filter(t=>t.rule_item_id && preview?.rules.includes(t.rule_item_id));
+  const flareSelected=currentOperatorId===remielleId && (
+    moveEntryId.includes(":flare:") || ["basic-vertical-rainbow","basic-surprise","ultimate-chaotic-finale","special-assist-feather-dance"].some(
+      k=>moveEntryId===`move-entry:character:1581:${k}`));
+  const calculate = async () => {
+    if (teamIds.length === 0 || !currentOperatorId || !moveEntryId || moveSelectionIssue) {
+      if (moveSelectionIssue) setDiagnostics([moveSelectionIssue]);
+      return;
+    }
+    if (targetMode!=='normal' && (!endgameSelection || !endgameEditor)){setDiagnostics(['请先完成终局场景读取。']);return;}
+    if (targetMode==='normal' && !selectedEnemyVariant) {setDiagnostics(['请先选择具有完整属性的真实怪物及变体。']); return;}
+    if (selectedMove?.element === 'luminance' && !('luminance' in (targetResistanceSource??{}))
+      && !manualResistanceElements.includes('luminance')) {
+      setDiagnostics(['Nanoka 未提供该怪物的流明抗性，请在敌人配置中输入并确认流明抗性后计算。']); return;
+    }
+    const calculationRequestGeneration: CalculationGeneration = {
+      calculation: ++calculationGeneration.current,
+      editor: editorGeneration.current,
+    };
+    setCalculating(true);
+    setDiagnostics([]);
+    try {
+      const result = await jsonRequest<CalculationView>("/api/v1/moves/calculate", {
+        method: "POST",
+        body: JSON.stringify({...movePayload(),substat_analysis:teamIds}),
       });
       if (!isCurrentCalculationResponse(calculationRequestGeneration, {
         calculation: calculationGeneration.current,
@@ -1760,7 +1834,7 @@ function App() {
                 </button>
                 <div className="team-slot-actions">
                   <button className="secondary-button team-slot-edit" aria-label={`编辑${character.display_name}装备，不切换主控`} type="button" onClick={()=>editCharacter(id)}>编辑</button>
-                  <button className="secondary-button" onClick={() => openCharacterLibrary(slotIndex)} type="button">替换</button>
+                  <button className="secondary-button" onClick={() => openCharacterLibrary(slotIndex)} type="button">组队</button>
                   <button className="secondary-button team-slot-move" disabled={slotIndex===0} aria-label={`将${character.display_name}前移一位`} type="button" onClick={()=>applyTeamAction({type:'swap-slots',firstSlot:slotIndex,secondSlot:slotIndex-1})}>↑</button>
                   <button className="secondary-button team-slot-move" disabled={slotIndex===teamIds.length-1} aria-label={`将${character.display_name}后移一位`} type="button" onClick={()=>applyTeamAction({type:'swap-slots',firstSlot:slotIndex,secondSlot:slotIndex+1})}>↓</button>
                   <button aria-label={`从队伍移除${character.display_name}`} className="secondary-button team-slot-remove" onClick={() => applyTeamAction({ type: "remove-character", characterId: id })} type="button">×</button>
@@ -1769,7 +1843,7 @@ function App() {
             })}
           </div>
           {selectedCurrent && <div className="selection-summary"><span className="eyebrow">CURRENT OPERATOR</span><strong>{selectedCurrent.display_name}</strong><span className="muted">{selectedCurrent.character_id} · {supportingIds.length} 名支援角色</span></div>}
-          <button className="secondary-button roster-import" type="button" onClick={()=>{setImportSlot(teamIds.length < 3 ? teamIds.length : teamIds.indexOf(currentOperatorId));setImportDialogOpen(true);}}>↓ 从米游社加载角色</button>
+          <button className="secondary-button roster-import" type="button" onClick={()=>openCharacterLibrary(teamIds.length < 3 ? teamIds.length : teamIds.indexOf(currentOperatorId), true)}>↓ 从米游社加载角色</button>
         </section>
           <div className="glass-card sidebar-panel">
           <LivePanel
@@ -1789,7 +1863,7 @@ function App() {
           <div className="editor-character-tabs" role="group" aria-label="选择要编辑的角色，不改变主控">{teamIds.map(id=><button type="button" aria-pressed={editedId===id} key={id} onClick={()=>setEditedCharacterId(id)}>{characters.find(character=>character.character_id===id)?.display_name??id}<small>{id===currentOperatorId?'主控':'支援'}</small></button>)}</div>
           <div className="build-character-fields">
             {teamIds.length === 0
-              ? <div className="empty-team-hint"><strong>构筑从一名角色开始</strong><p>添加队伍角色，或加载已保存的米游社资料。</p><div className="empty-team-actions"><button className="primary-button" type="button" onClick={()=>openCharacterLibrary(0)}>添加角色</button><button className="secondary-button" type="button" onClick={()=>{setImportSlot(teamIds.length < 3 ? teamIds.length : teamIds.indexOf(currentOperatorId));setImportDialogOpen(true);}}>加载米游社资料</button></div></div>
+              ? <div className="empty-team-hint"><strong>构筑从一名角色开始</strong><p>添加队伍角色，或加载已保存的米游社资料。</p><div className="empty-team-actions"><button className="primary-button" type="button" onClick={()=>openCharacterLibrary(0)}>添加角色</button><button className="secondary-button" type="button" onClick={()=>openCharacterLibrary(teamIds.length < 3 ? teamIds.length : teamIds.indexOf(currentOperatorId), true)}>加载米游社资料</button></div></div>
               : teamIds.filter(id=>id===editedId).map((id) => {
               const driveView = driveDiscViews[id];
               const selectedDiscs = driveDiscSelections[id] ?? [];
@@ -1865,9 +1939,9 @@ function App() {
                     />
                   </div>
 
-                  <div className="character-growth-fields">{progressFields.filter(field=>field.field_id==='core_level'||field.field_id==='cinema_level').map(field=>renderCompileField(id,field))}</div>
+                  <div className="character-growth-fields">{progressFields.filter(field=>["core_level","cinema_level","potential_level"].includes(field.field_id)).map(field=>renderCompileField(id,field))}</div>
                   </div>
-                  {progressFields.some(field=>field.field_id!=='core_level'&&field.field_id!=='cinema_level')&&<details className="character-progress-config"><summary>技能等级</summary><div className="character-progress-grid">{progressFields.filter(field=>field.field_id!=='core_level'&&field.field_id!=='cinema_level').map(field=>renderCompileField(id,field))}</div></details>}
+                  {progressFields.some(field=>field.field_id.startsWith("skill_level:"))&&<details className="character-progress-config"><summary>技能等级</summary><div className="character-progress-grid">{progressFields.filter(field=>field.field_id.startsWith("skill_level:")).map(field=>renderCompileField(id,field))}</div></details>}
 
                   <div className="equipment-build-details">
                     <div className="subsection-heading"><div><span className="eyebrow">W-ENGINE</span><h3>音擎</h3></div><span className="subsection-badge">音擎构筑</span></div>
@@ -1899,7 +1973,7 @@ function App() {
           <section className="target-section workbench-tabpanel" id="target-section" role="tabpanel" aria-labelledby="tab-target" hidden={workbenchTab!=='target'}>
           <div className="section-heading compact"><div><p className="eyebrow">TARGET & FIELD</p><h2>敌人与场地</h2></div></div>
           <div className="target-mode-cards" role="group" aria-label="计算模式">{([{id:'normal',name:'普通怪物',note:'真实怪物 · 自由调整'},{id:'shiyu',name:'式舆防卫战',note:'选择期数与上下半场'},{id:'boss',name:'危局强袭战',note:'Boss 与场地增益'}] as const).map(item=><button type="button" key={item.id} aria-pressed={targetMode===item.id} onClick={()=>changeTargetMode(item.id)}><strong>{item.name}</strong><small>{item.note}</small></button>)}</div>
-          {targetMode!=='normal' && <EndgamePanel initialSelection={draftSelection.current} mode={targetMode} enemyOverrides={endgameEnemyOverrides} teamPayload={{primary_character_id:currentOperatorId,team_character_ids:teamIds,compile_configs:Object.fromEntries(teamIds.map(id=>[id,{core_level:7,cinema_level:0,...configs[id]}]))}} onChange={changeEndgame}/>}
+          {targetMode!=='normal' && <EndgamePanel visibleRules={preview?.rules ?? []} visibleControls={preview?.controls ?? []} initialSelection={draftSelection.current} mode={targetMode} enemyOverrides={endgameEnemyOverrides} teamPayload={{primary_character_id:currentOperatorId,team_character_ids:teamIds,compile_configs:Object.fromEntries(teamIds.map(id=>[id,{core_level:7,cinema_level:0,...configs[id]}]))}} onChange={changeEndgame}/>}
           {targetMode==='normal' && <>
           <div className="enemy-picker">
             <label><span>搜索怪物</span><input value={enemyQuery} onChange={e=>setEnemyQuery(e.target.value)} placeholder="怪物名称、阵营或 ID"/></label>
@@ -1923,9 +1997,10 @@ function App() {
           </section>
         <section className="controls-panel workbench-tabpanel" id="rules-section" role="tabpanel" aria-labelledby="tab-rules" hidden={workbenchTab!=='rules'}>
           <div className="section-heading"><div><p className="eyebrow">03 / SCENARIO</p><h2>场景与规则</h2></div>{loading && <span className="muted">读取中…</span>}</div>
-          <div className="config-field-grid">{allConfigFields.filter(({ field }) => !isCharacterProgressField(field)).map(({ owner, field }) => renderCompileField(owner, field))}</div>
-          {visibleScenarioConditions.length > 0 && <div className="control-list"><div className="section-heading compact"><div><p className="eyebrow">CHARACTER STATES</p><h2>角色状态</h2><p className="control-section-hint">只显示可直接理解的独立状态；招式倍率在右侧招式下拉框中选择。</p></div></div>{visibleScenarioConditions.map((condition) => <label className="toggle-row" key={condition.condition_id}><span><strong>{condition.label}</strong><small>{condition.resolution==="user-selected"?"手动选择":"配置决定"} · 影响相关规则</small></span><input type="checkbox" checked={conditionCheckboxChecked(condition.condition_id, condition.value, conditionValues)} onChange={(event) => { explicitConditionValuesRef.current[condition.condition_id] = event.target.checked; const next = { ...conditionValuesRef.current, [condition.condition_id]: event.target.checked }; commitConditionValues(next); void loadEditors(teamIds, currentOperatorId, configs, next, { conditionValues: next }); }} /></label>)}</div>}
-          {teamIds.includes(remielleId) && <label className="select-field prism-control">
+          <p className="skill-scope" aria-live="polite">{previewIssue ? `暂时无法筛选：${previewIssue}` : !selectedMove ? "请先选择招式" : !preview || loading ? "正在核对当前招式…" : `${selectedMove.label} · ${displayedRules.length} 项相关规则`}</p>
+          <div className="config-field-grid">{displayedConfig.map(({ owner, field }) => renderCompileField(owner, field))}</div>
+          {displayedConditions.length > 0 && <div className="control-list"><div className="section-heading compact"><div><p className="eyebrow">CHARACTER STATES</p><h2>角色状态</h2><p className="control-section-hint">只显示可直接理解的独立状态；招式倍率在右侧招式下拉框中选择。</p></div></div>{displayedConditions.map((condition) => <label className="toggle-row" key={condition.condition_id}><span><strong>{condition.label}</strong><small>{condition.resolution==="user-selected"?"手动选择":"配置决定"} · 影响相关规则</small></span><input type="checkbox" checked={condition.condition_id === WEATHERED && autoWeathered || conditionCheckboxChecked(condition.condition_id, condition.value, conditionValues)} onChange={(event) => { explicitConditionValuesRef.current[condition.condition_id] = event.target.checked; const next = { ...conditionValuesRef.current, [condition.condition_id]: event.target.checked }; commitConditionValues(next); void loadEditors(teamIds, currentOperatorId, configs, next, { conditionValues: next }); }} /></label>)}</div>}
+          {(preview?.conditions.includes(PHASE_DAMAGE) || preview?.conditions.includes(PHASE_SHIFT)) && <label className="select-field prism-control">
             <span>蕾米埃尔 · 曙色颂·转辉（E）</span>
             <select aria-label="相变时流与全队增伤" value={conditionValues[PHASE_SHIFT] ? "active" : conditionValues[PHASE_DAMAGE] ? "lingering" : "inactive"}
               onChange={e=>{
@@ -1941,7 +2016,7 @@ function App() {
             </select>
             <small>全队普通增伤随特殊技等级提升。{activeRemielleCinema >= 1 ? "一影的队友属性异常增伤仅在相变时流中生效。" : "再次进入时刷新60秒。"}</small>
           </label>}
-          {teamIds.includes(remielleId) && <label className="select-field prism-control">
+          {preview?.conditions.includes("condition:remielle:enemy-prism-active") && <label className="select-field prism-control">
             <span>幻色来源 · 流明积蓄点</span>
             <select aria-label="幻色来源" value={conditionValues["condition:remielle:enemy-prism-active"] ? prismSource || "active" : ""}
               onChange={e=>{
@@ -1962,7 +2037,7 @@ function App() {
             </select>
             <small>按本次结算前的状态选择。额外能力生效且达到二影时，异常角色的属性异常与耀变无视 15% 防御。</small>
           </label>}
-          {currentOperatorId === remielleId && <div className="control-list remielle-source-slots">
+          {flareSelected && <div className="control-list remielle-source-slots">
             <div className="section-heading compact"><div><p className="eyebrow">VIRTUAL VOID SOURCES</p><h2>虚曜来源槽</h2><p className="control-section-hint">最多选择三个来源；普通来源读取队友当前面板，特殊来源使用蕾米埃尔自身快照。留空表示没有该来源。</p></div></div>
             {effectiveRemielleSourceSlots.map((value, index) => <label className="select-field" key={`remielle-source-slot-${index}`}>
               <span>来源 {index + 1}</span>
@@ -2013,7 +2088,7 @@ function App() {
               </option>)}
             </select></label>
           </div>}
-          {allParameters.length > 0 && <div className="parameter-list"><div className="section-heading compact"><div><p className="eyebrow">SCENARIO PARAMETERS</p><h2>次数与数值输入</h2></div></div><div className="parameter-field-grid">{allParameters.map((parameter) => {
+          {displayedParameters.length > 0 && <div className="parameter-list"><div className="section-heading compact"><div><p className="eyebrow">SCENARIO PARAMETERS</p><h2>次数与数值输入</h2></div></div><div className="parameter-field-grid">{displayedParameters.map((parameter) => {
             const isSelectedDisorderDuration = disorderDurationParameter?.parameter_id === parameter.parameter_id;
             const durationControl = isSelectedDisorderDuration
               ? disorderDurationControl(
@@ -2032,7 +2107,7 @@ function App() {
             const maximum = durationControl?.maximum ?? parameter.maximum;
             return <NumberField key={parameter.parameter_id} label={parameter.label} value={currentValue} integer min={parameter.minimum} max={maximum ?? undefined} unit={parameter.parameter_id.includes("count") || parameter.parameter_id.includes("repeat") ? "次" : undefined} helper={parameter.resolution==="user-selected"?"手动输入":"配置决定"} placeholder={currentValue === null ? "未指定" : undefined} onCommit={(value) => { if (parameter.parameter_id === selectedTimeId) setWindHalfTick(""); setExplicitParameterIds((current) => new Set([...current, parameter.parameter_id])); setParameterValues((current) => ({ ...current, [parameter.parameter_id]: value })); }} />;
           })}</div></div>}
-          <details className="rule-disclosure"><summary>技能与装备规则 <small>{allRules.length} 项</small></summary><div className="rule-list">{allRules.map((rule) => <div className={`rule-row ${rule.availability !== "available" ? "disabled" : ""}`} key={rule.rule_id}><div className="rule-description">
+          <details className="rule-disclosure" hidden={!displayedRules.length} open><summary>技能与装备规则 <small>{displayedRules.length} 项</small></summary><div className="rule-list">{displayedRules.map((rule) => <div className={`rule-row ${rule.availability !== "available" ? "disabled" : ""}`} key={rule.rule_id}><div className="rule-description">
               <strong>{rule.label}</strong>
               <small>{rule.source_label !== rule.label && rule.source_label + " · "}{rule.eligibility === "ineligible" ? "适用条件未满足" : rule.availability === "available" ? "可用" : "条件未满足"}</small>
               {rule.rule_id.startsWith("rule:drive-disc:34100:") && <small>
@@ -2044,16 +2119,24 @@ function App() {
               </small>}
               {rule.modifiers?.map((m,i) => <div className="rule-value" key={i}>{ruleModifierSummary(m, stacks[rule.rule_id] ?? rule.stack.default,
                 allParameters.find(p=>p.parameter_id===m.parameter_id)?.label,
-                characters.find(c=>c.character_id===m.source_character_id)?.display_name)}</div>)}
+                characters.find(c=>c.character_id===m.source_character_id)?.display_name)}
+                {m.effect_id && preview?.conversions[m.effect_id] != null &&
+                  <b className="conversion-result">{enabledRules.has(rule.rule_id) ? "当前转化" : "启用后可转化"} · {ruleModifierSummary({...m,value:preview.conversions[m.effect_id]},stacks[rule.rule_id] ?? rule.stack.default)}</b>}
+              </div>)}
+              {preview?.conversions[rule.rule_id] != null && <b className="conversion-result">{enabledRules.has(rule.rule_id) ? "当前转化" : "启用后可转化"} · 暴击率 +{formatMultiplierPercent(preview.conversions[rule.rule_id])}</b>}
               {rule.original_text && <details><summary>技能或装备原文</summary><p>{cleanRuleText(rule.original_text)}</p></details>}
-            </div><input aria-label={rule.label} disabled={!rule.toggleable} type="checkbox" checked={enabledRules.has(rule.rule_id)} onChange={(event) => toggleRule(rule.rule_id, event.target.checked)} />{rule.stack.minimum !== null && <NumberField className="stack-field" label="层数" unit="层" integer min={rule.stack.minimum} max={rule.stack.maximum ?? undefined} value={stackValueForDisplay(stacks[rule.rule_id], rule.stack.default, rule.stack.minimum)} helper={`范围 ${rule.stack.minimum}–${rule.stack.maximum ?? "∞"}`} onCommit={(value) => setStacks((current) => ({ ...current, [rule.rule_id]: value }))} />}</div>)}</div></details>
-          {allTriggers.length > 0 && <><div className="section-heading compact"><div><p className="eyebrow">TRIGGER FACTS</p><h2>场景触发</h2><p className="control-section-hint">需要明确入场角色的 Effect 会在这里显示；留空时计算 trace 会标记为 blocked。</p></div></div><div className="trigger-field-grid">{allTriggers.map((trigger) => { const selectedActor = triggerActors[trigger.input_id]; return <label className={`trigger-field ${selectedActor ? "trigger-field-selected" : "trigger-field-missing"}`} key={trigger.input_id}><span>{trigger.label}</span><select value={selectedActor ?? ""} onChange={(event) => setTriggerActors((current) => { const next = { ...current }; if (event.target.value) next[trigger.input_id] = event.target.value; else delete next[trigger.input_id]; return next; })}><option value="">未指定</option>{trigger.actor_options.map((actor) => <option key={actor} value={actor}>{characters.find((item) => item.character_id === actor)?.display_name ?? actor}</option>)}</select><small>{selectedActor ? `已指定：${characters.find((item) => item.character_id === selectedActor)?.display_name ?? selectedActor}` : "⚠ 需要指定入场角色"}</small></label>; })}</div></>}
+            </div><input aria-label={rule.label} disabled={!rule.toggleable} type="checkbox" checked={activeRuleIds.has(rule.rule_id)} onChange={(event) => toggleRule(rule.rule_id, event.target.checked)} />{rule.stack.minimum !== null && <NumberField className="stack-field" label="层数" unit="层" integer min={rule.stack.minimum} max={rule.stack.maximum ?? undefined} value={stackValueForDisplay(stacks[rule.rule_id], rule.stack.default, rule.stack.minimum)} helper={`范围 ${rule.stack.minimum}–${rule.stack.maximum ?? "∞"}`} onCommit={(value) => setStacks((current) => ({ ...current, [rule.rule_id]: value }))} />}</div>)}</div></details>
+          {displayedTriggers.length > 0 && <><div className="section-heading compact"><div><p className="eyebrow">TRIGGER FACTS</p><h2>场景触发</h2><p className="control-section-hint">需要明确入场角色的 Effect 会在这里显示；留空时计算 trace 会标记为 blocked。</p></div></div><div className="trigger-field-grid">{displayedTriggers.map((trigger) => { const selectedActor = triggerActors[trigger.input_id]; return <label className={`trigger-field ${selectedActor ? "trigger-field-selected" : "trigger-field-missing"}`} key={trigger.input_id}><span>{trigger.label}</span><select value={selectedActor ?? ""} onChange={(event) => setTriggerActors((current) => { const next = { ...current }; if (event.target.value) next[trigger.input_id] = event.target.value; else delete next[trigger.input_id]; return next; })}><option value="">未指定</option>{trigger.actor_options.map((actor) => <option key={actor} value={actor}>{characters.find((item) => item.character_id === actor)?.display_name ?? actor}</option>)}</select><small>{selectedActor ? `已指定：${characters.find((item) => item.character_id === selectedActor)?.display_name ?? selectedActor}` : "⚠ 需要指定入场角色"}</small></label>; })}</div></>}
         </section>
 
         </section>
         <section className="glass-card result-panel" id="calculation-section">
           <div className="section-heading"><div><p className="eyebrow">03 / DAMAGE ANALYSIS</p><h2>招式结算</h2></div><span className="subsection-badge">{selectedCurrent?.display_name??'待配置'}</span></div>
           <label className="move-select"><span>{selectedCurrent?.display_name??'当前主控'} · 当前主控招式</span><select disabled={teamIds.length === 0} value={selectedMoveOption?.optionKey ?? ""} onChange={(event) => selectMoveOption(event.target.value)}><option value="" disabled>{moveSelectionIssue ?? "请选择招式"}</option>{moveOptions.map((option) => <option key={option.optionKey} value={option.optionKey}>{option.label}</option>)}</select></label>
+          {hasSunbringer && <label className="ember-switch">
+            <input type="checkbox" checked={showEmber} onChange={e=>setShowEmber(e.target.checked)}/>
+            显示本次烬痕积攒量 <small>单独列出，不计入伤害</small>
+          </label>}
           {hasWind && <section className="wind-query">
             <label className="select-field"><span>乱流试算 · 非风异常来源</span>
               <select disabled={loading} aria-label="乱流试算" value={windMode==="auto"?"":windSource?.move.entry_id??""} onChange={e=>selectWindSource(e.target.value)}>
@@ -2064,7 +2147,7 @@ function App() {
               </select>
             </label>
             {!windSources.length ? <small>添加一名有普通紊乱入口的非风队员即可试算。</small>
-              : !windSource || windMode==="auto" ? <small>选择异常来源可切换主控并直接试算乱流。普通紊乱按风角色规则自动替换。</small>
+              : !windSource || windMode==="auto" ? <small>选择异常来源可切换主控并直接试算乱流。普通紊乱默认按风化结算，取消勾选「目标当前处于风化状态」可关闭自动替换。</small>
               : <>
                 <label className="select-field"><span>触发顺序</span><select value={windMode} onChange={e=>setWindMode(e.target.value)}>
                   <option value="full">先风化，再施加非风异常 · 满持续时间</option>
@@ -2093,7 +2176,9 @@ function App() {
                 {(calculation.display_modes ?? ["non-crit", "expected", "full-crit"]).map((mode) => (
                   <div className={`total-card ${mode === "expected" ? "total-card-expected" : ""}`} key={mode}>
                     <small>{({ "non-crit": "不暴击", expected: "期望伤害", "full-crit": "满暴击" } as Record<string, string>)[mode] ?? mode}</small>
-                    <strong>{formatNumber(calculation.totals[mode]?.value)}</strong>
+                    <div className="hit-amount"><strong>{formatNumber(calculation.totals[mode]?.value)}</strong>
+                      {hasSunbringer && showEmber && <EmberGain value={calculation.totals[mode]?.ember_gain} />}
+                    </div>
                     <span className={calculation.totals[mode]?.complete ? "complete" : "incomplete"}>
                       {calculation.totals[mode]?.complete ? "完整结算" : "部分结算"}
                     </span>
@@ -2113,36 +2198,37 @@ function App() {
                 operatorId={currentOperatorId} effective={Object.fromEntries(teamIds.map(id=>[id,effectiveFor(id)]))} stale={calculatedFingerprint !== calculationFingerprint}/>}
               <div className="event-list"><div className="section-heading compact"><h2>伤害事件与计算依据</h2><span className="subsection-badge">{calculation.events.length} 个事件</span></div>
                 {calculation.events.map((event) => {
-                  const dischargeSummary = dischargeMultiplierSummary(event);
                   const periodicAnomaly = event.damage_type === "anomaly"
                     && event.damage_subtype === "attribute-anomaly"
                     && event.repeat_count > 1;
                   const preferred=event.modes.expected??event.modes[event.display_modes?.[0]??'non-crit'];
                   return <article className="event-card" key={event.semantic_id}>
-                    <button type="button" className="event-row" onClick={()=>setActiveEvent(event.semantic_id)}><span><strong>{event.label.replace(/来源槽 slot-(\d+)/g, "第 $1 个来源槽")}</strong><small>{event.element?elementLabel(event.element):'属性未标注'} · ×{event.repeat_count} · {preferred?.status==='calculated'?'完整结算':'部分结算'}</small></span><b>{formatNumber(preferred?.known_value)}</b><span aria-hidden="true">↗</span></button>
+                    <button type="button" className="event-row" onClick={()=>setActiveEvent(event.semantic_id)}><span><strong>{event.label.replace(/来源槽 slot-(\d+)/g, "第 $1 个来源槽")}</strong><small>{event.element?elementLabel(event.element):'属性未标注'} · ×{event.repeat_count} · {preferred?.status==='calculated'?'完整结算':'部分结算'}</small></span><span className="hit-amount"><b>{formatNumber(preferred?.known_value)}</b>
+                      {hasSunbringer && showEmber && <EmberGain value={preferred?.ember_gain} />}
+                    </span><span aria-hidden="true">↗</span></button>
                     {activeEvent===event.semantic_id&&<ModalFrame drawer title={event.label.replace(/来源槽 slot-(\d+)/g, "第 $1 个来源槽")} subtitle={`${traceName(event.damage_subtype ?? event.damage_type)} · 重复 ${event.repeat_count} 次`} onClose={()=>setActiveEvent(null)}>
                       {calculatedFingerprint!==calculationFingerprint&&<p className="incomplete">配置已变化，此处为上次计算的事件。</p>}
-                      {dischargeSummary&&<p className="discharge-multiplier-summary">{dischargeSummary}</p>}
-                    {event.damage_subtype === "luminance" && <FlareFormula event={event} />}
                     <div className="event-values">
                       {(event.display_modes ?? ["non-crit", "expected", "full-crit"]).map((mode) => {
                         const modeResult = event.modes[mode];
                         return <span key={mode}>
                           <small>{({'expected':'期望','non-crit':'不暴击','full-crit':'满暴击'} as Record<string,string>)[mode]??mode} · {modeResult?.status==='calculated'?'完整结算':'部分结算'}{event.repeat_count > 1 ? " · 合计" : ""}</small>
                           <b>{formatNumber(modeResult?.known_value)}</b>
+                          {hasSunbringer && showEmber && <EmberGain value={modeResult?.ember_gain} />}
                           {periodicAnomaly && modeResult?.value !== null && modeResult?.value !== undefined
                             && <small className="event-per-tick">每跳 {formatNumber(modeResult.value)}</small>}
                         </span>;
                       })}
                     </div>
-                    <details open className="event-details">
-                      <summary>结算因子与来源</summary>
-                      <div className="breakdown-list">
-                        {(event.modes.expected?.calculation_breakdown ?? []).map((node) => (
-                          <div key={node.node}><span>{calculationNodeLabel(node.node)}</span><b>{formatNumber(node.value)}</b><small>{readRuleLabel(node.read_rule)}</small></div>
-                        ))}
-                      </div>
+                    <DamageRegions showEmber={showEmber} modes={event.modes} displayModes={event.display_modes}
+                      dealer={event.dealer_id ?? currentOperatorId} panels={calculation.panel_traces}
+                      trace={event.common_application_trace}>
+                      {event.damage_subtype === "luminance" && <FlareFormula event={event} />}
+                      {dischargeMultiplierSummary(event) && <p className="discharge-multiplier-summary">{dischargeMultiplierSummary(event)}</p>}
                       <AnomalyStrengthDetails event={event} names={characterNames} />
+                    </DamageRegions>
+                    <details className="event-details">
+                      <summary>完整规则匹配与诊断</summary>
                       {event.common_application_trace && <EventTraceDetails
                         trace={event.common_application_trace}
                         rules={allRules}
@@ -2191,28 +2277,45 @@ function App() {
         </section>
       </div>
       <nav className="mobile-workbench-nav" aria-label="移动工作台导航">{([{id:'team',label:'队伍',icon:'◫'},{id:'equipment',label:'装备',icon:'◇'},{id:'target',label:'目标',icon:'◎'},{id:'rules',label:'状态',icon:'☷'},{id:'results',label:'结算',icon:'ϟ'}] as const).map(item=><button type="button" aria-pressed={mobilePage===item.id} key={item.id} onClick={()=>{if(item.id==='equipment'||item.id==='target'||item.id==='rules')showWorkbench(item.id);else setMobilePage(item.id);window.scrollTo({top:0,behavior:'smooth'});}}><span aria-hidden="true">{item.icon}</span>{item.label}</button>)}</nav>
-      {libraryOpen && <ModalFrame wide title="角色库" subtitle={`选择角色加入第 ${(librarySlot??0)+1} 个槽位；已在队伍中的角色不可重复选择。`} onClose={closeCharacterLibrary}>
-        <button className="secondary-button import-slot" type="button" onClick={() => {
-          setImportSlot(librarySlot); closeCharacterLibrary(); setImportDialogOpen(true);
-        }}>从米游社加载到第 {(librarySlot ?? 0) + 1} 个槽位</button>
+      {libraryOpen && <ModalFrame wide explicitExit title="组建队伍"
+        subtitle={librarySlot===null?"已满员。再次点击已选头像即可移出角色。":`点击头像配置第 ${librarySlot+1} 位，再次点击可取消选择。`}
+        onClose={closeCharacterLibrary}>
+        <div className="picker-controls">
+          <div className="picker-slots">
+            {[0,1,2].map(slot=>{
+              const member=characters.find(c=>c.character_id===pickerSlots[slot]);
+              return <button key={slot} type="button" aria-label={member ? `移除${member.display_name}` : `配置第 ${slot+1} 位`}
+                aria-pressed={slot===librarySlot} onClick={()=>member ? selectLibraryCharacter(member.character_id) : setLibrarySlot(slot)}>
+                <span>0{slot+1}</span>
+                {member ? <img src={member.image_path} alt={member.display_name} style={{objectPosition:member.image_object_position}}/> : <b>＋</b>}
+                <strong>{member?.display_name ?? "待选择"}</strong>
+              </button>;
+            })}
+          </div>
+          <div className="picker-sources">
+            <button type="button" aria-pressed={!importDialogOpen} onClick={()=>setImportDialogOpen(false)}>手动配置</button>
+            <button type="button" aria-pressed={importDialogOpen} onClick={()=>setImportDialogOpen(true)}>米游社角色</button>
+          </div>
+        </div>
+        {importDialogOpen ? <MiyoushePanel defaultExpanded ready={characters.length>0&&wengines.length>0&&driveDiscSets.length>0}
+          catalog={{wengines,driveDiscSets}} supportedCharacterIds={characters.map(character=>character.character_id)}
+          team={pickerSlots} onRemove={selectLibraryCharacter} portraits={characters}
+          onLoad={(config,source)=>{loadMiyousheCharacter(config,source);setEditedCharacterId(config.character_id);showWorkbench("equipment");}}/> : <>
             <div className="character-library-filters">
               <label><span>搜索角色</span><input value={libraryQuery} onChange={(event) => setLibraryQuery(event.target.value)} placeholder="名称、职业、属性或阵营" /></label>
               <label><span>职业</span><select value={librarySpecialty} onChange={(event) => setLibrarySpecialty(event.target.value)}><option value="">全部职业</option>{Array.from(new Set(characters.map((item) => item.specialty))).map((specialty) => <option key={specialty} value={specialty}>{specialtyLabel(specialty)}</option>)}</select></label>
               <label><span>属性</span><select value={libraryElement} onChange={(event) => setLibraryElement(event.target.value)}><option value="">全部属性</option>{Array.from(new Set(characters.map((item) => item.element))).map((element) => <option key={element} value={element}>{elementLabel(element)}</option>)}</select></label>
               <label><span>阵营</span><select value={libraryFaction} onChange={(event) => setLibraryFaction(event.target.value)}><option value="">全部阵营</option>{Array.from(new Set(characters.map((item) => item.faction))).filter(Boolean).map((faction) => <option key={faction} value={faction}>{faction}</option>)}</select></label>
             </div>
-            <div className="library-results" aria-live="polite">
-              {filteredLibraryCharacters.map((character) => {
-                const alreadySelected = !isCharacterSelectable(character.character_id, teamIds);
-                return <button className={`library-character ${alreadySelected ? "library-character-selected" : ""}`} disabled={alreadySelected} key={character.character_id} onClick={() => selectLibraryCharacter(character.character_id)} type="button">
-                  <img alt="" src={character.image_path} style={{ objectPosition: character.image_object_position }} />
-                  <span className="library-character-copy"><strong>{character.display_name}</strong><small>{specialtyLabel(character.specialty)} · {elementLabel(character.element)}</small><small>{character.faction}</small></span>
-                  <span className="rarity">{character.rarity}</span>
-                  {alreadySelected && <span className="library-selected-mark">队伍中</span>}
-                </button>;
-              })}
-              {filteredLibraryCharacters.length === 0 && <div className="library-empty">没有符合筛选条件的角色。</div>}
+            <div className="portrait-grid" aria-live="polite">
+              {filteredLibraryCharacters.map(character=><PortraitChoice key={character.character_id}
+                character={character} detail={`${specialtyLabel(character.specialty)} · ${elementLabel(character.element)}`}
+                slot={pickerSlots.indexOf(character.character_id)}
+                disabled={!isCharacterSelectable(character.character_id,teamIds)}
+                onPick={()=>selectLibraryCharacter(character.character_id)}/>)}
+              {filteredLibraryCharacters.length===0 && <div className="library-empty">没有符合筛选条件的角色。</div>}
             </div>
+        </>}
       </ModalFrame>}
       {activeDisc&&teamIds.includes(activeDisc.owner)&&(()=>{const id=activeDisc.owner;const schema=driveDiscViews[id]?.slot_schemas.find(item=>item.slot===activeDisc.slot);if(!schema)return null;const driveView=driveDiscViews[id];const disc=driveDiscSelections[id]?.find(item=>item.slot===schema.slot);const discPreview=buildPreviews[id]?.drive_discs.find(item=>item.slot===schema.slot);return <ModalFrame drawer title={`${characters.find(character=>character.character_id===id)?.display_name??id} · ${schema.slot}号驱动盘`} subtitle="编辑立即更新当前副本与局外预览。" onClose={()=>setActiveDisc(null)} footer={<><span>本地角色资料保持导入时的配置</span><button type="button" className="primary-button" onClick={()=>setActiveDisc(null)}>完成</button></>}>
 <DriveDiscCard
@@ -2233,22 +2336,17 @@ function App() {
                           formatValue={formatDriveValue}
                         />
         </ModalFrame>;})()}
-      {importDialogOpen&&<ModalFrame wide title="从米游社加载角色" subtitle="原始角色资料只读；加载到队伍后编辑的是独立副本。" onClose={()=>setImportDialogOpen(false)}>
-        <label className="select-field import-slot"><span>加载位置 · 队内已有角色只更新其原位</span>
-          <select value={importSlot ?? 0} onChange={e=>setImportSlot(Number(e.target.value))}>
-            {teamIds.map((id,index)=><option key={id} value={index}>第 {index+1} 位 · 替换{characters.find(c=>c.character_id===id)?.display_name}</option>)}
-            {teamIds.length<3 && <option value={teamIds.length}>第 {teamIds.length+1} 位 · 空槽</option>}
-          </select>
-        </label>
-        <MiyoushePanel defaultExpanded ready={characters.length>0&&wengines.length>0&&driveDiscSets.length>0} catalog={{wengines,driveDiscSets}} supportedCharacterIds={characters.map(character=>character.character_id)} onLoad={(config,character)=>{loadMiyousheCharacter(config,character);setEditedCharacterId(config.character_id);setImportDialogOpen(false);showWorkbench('equipment');}}/>
-      </ModalFrame>}
       {helpOpen&&<ModalFrame title="工作台使用说明" onClose={()=>setHelpOpen(false)}>
-        <ol className="help-steps"><li><strong>配置队伍</strong><p>点击槽位切换主控。点击“编辑”只切换装备编辑对象；拖动或箭头调整队伍顺序。</p></li><li><strong>调整构筑与目标</strong><p>有效词条随当前驱动盘重新统计。点击驱动盘卡片编辑；在敌人与场地页选择真实怪物或终局期数。</p></li><li><strong>计算与比较</strong><p>装备改动自动更新局外面板，伤害需点击计算。收益比较仅增加一条词条，不修改装备。</p></li><li><strong>保留配置</strong><p>米游社本地资料只读，再次导入会覆盖该账号资料。刷新当前标签页可恢复队伍和配置。长期保存请分别导出角色与终局场景。</p></li></ol>
+        <ol className="help-steps"><li><strong>配置队伍</strong><p>点击头像连续选人，再点已选头像即可取消。点击“完成组队”退出。队伍中点击头像切换主控，拖动或用箭头调整顺序。</p></li><li><strong>调整构筑与目标</strong><p>有效词条随当前驱动盘重新统计。点击驱动盘卡片编辑；在敌人与场地页选择真实怪物或终局期数。</p></li><li><strong>计算与比较</strong><p>装备改动自动更新局外面板，伤害需点击计算。收益比较仅增加一条词条，不修改装备。</p></li><li><strong>保留配置</strong><p>米游社本地资料只读，再次导入会覆盖该账号资料。刷新当前标签页可恢复队伍和配置。长期保存请分别导出角色与终局场景。</p></li></ol>
       </ModalFrame>}
       {diagnostics.length > 0 && <section className="diagnostics glass-card"><p className="eyebrow">DIAGNOSTICS</p>{diagnostics.map((message) => <div className="diagnostic" key={message}><strong>API</strong><span>{message}</span></div>)}</section>}
       <footer className="workbench-footer"><span>ZZZ / COMBAT LAB</span><span>装备预览与伤害结算分别更新 · 配置可导出保存</span></footer>
     </main>
   );
+}
+
+function EmberGain({value}: {value?:number|null}) {
+  return <span className="ember-gain">烬痕 {value==null ? "—" : `+${formatNumber(value)}`}</span>;
 }
 
 function FlareFormula({event}: {event: CalculationEvent}) {
@@ -2350,6 +2448,7 @@ function specialtyLabel(specialty: string) {
 function isCharacterProgressField(field: CompileField) {
   return field.field_id === "core_level"
     || field.field_id === "cinema_level"
+    || field.field_id === "potential_level"
     || field.field_id.startsWith("skill_level:");
 }
 

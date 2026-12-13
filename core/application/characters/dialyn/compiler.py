@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import replace
 
-from ...element_scope import GENERAL_RESISTANCE_IGNORE
+from ...element_scope import ATTACK_HIT_TYPES, EXCLUDE_DERIVED_SHARPENED, GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -914,12 +914,8 @@ def compile_dialyn(
             filters=(
                 DamageDealerIdentityFilter(DynamicIdentity.SUPPORT_ENTRY_CHARACTER),
                 NotFilter(DamageDealerFilter(DIALYN_ID)),
-                AnyFilter(
-                    (
-                        DamageTypeFilter(DamageType.DIRECT),
-                        DamageTypeFilter(DamageType.PENETRATION),
-                    )
-                ),
+                ATTACK_HIT_TYPES,
+                EXCLUDE_DERIVED_SHARPENED,
             ),
         ),
         result=EventCreationResult(

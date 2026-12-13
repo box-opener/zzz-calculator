@@ -471,7 +471,7 @@ def test_nicole_r5_treasure_chest_signature_build_preserves_white_stats_and_curr
         item for item in result["resolved_character_snapshots"]
         if item["character_id"] == "character:1031"
     )
-    assert nicole["stats"]["attack"] == pytest.approx(1273.1691)
+    assert nicole["stats"]["attack"] == pytest.approx(1273)
     assert nicole["stats"]["energy_regen"] == pytest.approx(3.14)
     assert _node(result["events"][0], CalculationNode.DAMAGE_NORMAL_BONUS_REGION) == pytest.approx(1.24)
 

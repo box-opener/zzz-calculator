@@ -1,15 +1,27 @@
 """Explicit base-element scope expansion for reviewed compilers."""
 
-from core.types import AnyFilter, DamageType, DamageTypeFilter, EffectFilter, Element, ElementFilter
+from core.types import (
+    AnyFilter, DamageType, DamageTypeFilter, EffectFilter, Element, ElementFilter,
+    MoveIdFilter, NotFilter,
+)
 
 
-# Unqualified resistance ignore is dealer-side and excludes Anomaly/Disorder.
-GENERAL_RESISTANCE_IGNORE = AnyFilter((
+# Attack hits and unqualified resistance ignore cover the same three
+# families. Ordinary crit damage still has its own narrower scope.
+ATTACK_HIT_TYPES = AnyFilter((
     DamageTypeFilter(DamageType.DIRECT),
     DamageTypeFilter(DamageType.PENETRATION),
     DamageTypeFilter(DamageType.SHARPENED),
 ))
 
+GENERAL_RESISTANCE_IGNORE = ATTACK_HIT_TYPES
+
+# A generated Destruction has no move ID. A cooldown-limited teammate
+# follow-up has already triggered on the parent attack in this settlement.
+EXCLUDE_DERIVED_SHARPENED = AnyFilter((
+    NotFilter(DamageTypeFilter(DamageType.SHARPENED)),
+    NotFilter(MoveIdFilter(None)),
+))
 
 _ELEMENT_SCOPE: dict[Element, tuple[Element, ...]] = {
     Element.PHYSICAL: (Element.PHYSICAL, Element.LINREN),

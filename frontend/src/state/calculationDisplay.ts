@@ -48,10 +48,7 @@ const CALCULATION_NODE_LABELS: Readonly<Record<string, string>> = {
   "damage.standard-crit-region": "普通暴击区",
   "sharpened.ember-rate": "烬痕转化比例",
   "sharpened.ember-bonus": "烬痕积攒加成",
-  "sharpened.ember-stored": "已有烬痕量",
-  "sharpened.ember-detonation": "烬灭结算比例",
   "sharpened.ember-gain": "本次积攒烬痕（单次）",
-  "sharpened.ember-damage": "烬灭额外扣血",
   "sharpened.crit-damage": "锐暴伤害加成",
   "sharpened.crit-region": "锐化暴击区（含二次判定）",
   "sharpened.damage-bonus": "锐化伤害加成",
@@ -111,6 +108,7 @@ const CALCULATION_NODE_LABELS: Readonly<Record<string, string>> = {
   "disorder.polar.multiplier": "极性紊乱倍率",
   "disorder.polar.additional-equivalent-multiplier": "极性紊乱附加等效倍率",
   "disorder.polar.ap-coefficient": "极性紊乱异常精通系数",
+  "penetration.initial-force": "初始贯穿力",
   "penetration.force": "贯穿力",
   "penetration.force-bonus": "贯穿力加成",
   "penetration.damage-bonus": "贯穿伤害加成",
@@ -177,6 +175,7 @@ const READ_RULES: Record<string, string> = {
 export function readRuleLabel(rule: string) { return READ_RULES[rule] ?? rule; }
 
 export type RuleModifier = {
+  effect_id?: string;
   node: string; operation: string; value: number | null;
   source_node: string | null; source_character_id: string | null; parameter_id: string | null;
   coefficient: number | null; base: number | null; threshold: number | null; step: number | null; cap: number | null;
@@ -184,7 +183,7 @@ export type RuleModifier = {
 
 export function ruleModifierSummary(m: RuleModifier, stack: number | null,
   parameterLabel?: string, ownerName?: string) {
-  const flat = /flat|^character\.(initial|current)\.(attack|defense|impact|hp|max-hp|energy-regen|anomaly-mastery|anomaly-proficiency)$|duration-bonus|bounce-index|ember-stored|^penetration\.force/.test(m.node);
+  const flat = /flat|^character\.(initial|current)\.(attack|defense|impact|hp|max-hp|energy-regen|anomaly-mastery|anomaly-proficiency)$|duration-bonus|bounce-index|^penetration\.force/.test(m.node);
   const value = (v: number) => flat ? Number(v.toFixed(6)).toLocaleString("zh-CN", {maximumFractionDigits: 6}) : formatMultiplierPercent(v);
   const label = calculationNodeLabel(m.node);
   if (m.value !== null) {

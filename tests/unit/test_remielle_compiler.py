@@ -656,7 +656,7 @@ def test_remielle_registry_compiles_equipment_build_without_an_engine() -> None:
     result = response.json()
     assert result["totals"]["expected"]["complete"] is True
     snapshot = result["resolved_character_snapshots"][0]
-    assert snapshot["stats"]["attack"] == pytest.approx(823.4626)
+    assert snapshot["stats"]["attack"] == 823
     event = result["events"][0]
     assert event["label"] == "普通攻击：蹁跹（四段）"
     assert event["element"] == Element.LUMINANCE.value

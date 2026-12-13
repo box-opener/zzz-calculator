@@ -53,8 +53,6 @@ _SUPPORTED_MODIFIER_PATHS = frozenset(
     {
         CalculationNode.EMBER_RATE,
         CalculationNode.EMBER_BONUS,
-        CalculationNode.EMBER_STORED,
-        CalculationNode.EMBER_DETONATION,
         CalculationNode.SHARP_CRIT_DAMAGE,
         CalculationNode.SHARP_DAMAGE_BONUS,
         CalculationNode.DAMAGE_NORMAL_BONUS,
@@ -318,7 +316,9 @@ class DirectDamageCalculator:
                 base_source_breakdown = ()
             else:
                 force = calculate_penetration_force(
-                    PenetrationForceInput(
+                    PenetrationForceInput.for_source(
+                        base_source.character_id,
+                        context.initial_character_snapshots,
                         current_attack=current_attack,
                         current_max_hp=current_max_hp,
                         additional_force=additional_force,
@@ -528,15 +528,12 @@ class DirectDamageCalculator:
         assert final_damage is not None
         ember_breakdown = ()
         if sharpened and modifiers[CalculationNode.EMBER_RATE]:
-            gain = final_damage * modifiers[CalculationNode.EMBER_RATE] * (
-                1 + modifiers[CalculationNode.EMBER_BONUS]
-            )
-            deduction = (gain * modifiers[CalculationNode.EMBER_DETONATION]
-                         + modifiers[CalculationNode.EMBER_STORED])
-            final_damage += deduction
+            rate = modifiers[CalculationNode.EMBER_RATE]
+            bonus = modifiers[CalculationNode.EMBER_BONUS]
             ember_breakdown = (
-                _node(CalculationNode.EMBER_GAIN, gain),
-                _node(CalculationNode.EMBER_DAMAGE, deduction),
+                _node(CalculationNode.EMBER_RATE, rate),
+                _node(CalculationNode.EMBER_BONUS, bonus),
+                _node(CalculationNode.EMBER_GAIN, final_damage * rate * (1.0 + bonus)),
             )
         base_breakdown = (
             *base_source_breakdown,

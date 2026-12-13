@@ -1343,16 +1343,16 @@ def test_anby_signature_equipment_build_uses_demara_battery_and_r5_panel_values(
         item for item in result["resolved_character_snapshots"]
         if item["character_id"] == "character:1011"
     )
-    assert anby["stats"]["hp"] == pytest.approx(7500.7134)
-    assert anby["stats"]["attack"] == pytest.approx(1282.957)
-    assert anby["stats"]["defense"] == pytest.approx(612.6038)
-    assert anby["stats"]["impact"] == pytest.approx(156.4)
+    assert anby["stats"]["hp"] == 7500
+    assert anby["stats"]["attack"] == pytest.approx(1282)
+    assert anby["stats"]["defense"] == 612
+    assert anby["stats"]["impact"] == 156
     assert anby["stats"]["energy_regen"] == pytest.approx(1.2)
     event = result["events"][0]
     assert _breakdown_value(event, "damage.skill-multiplier") == pytest.approx(13.78)
-    assert _breakdown_value(event, "damage.base-value") == pytest.approx(17679.14746)
+    assert _breakdown_value(event, "damage.base-value") == pytest.approx(1282 * 13.78)
     assert _breakdown_value(event, "damage.normal-bonus-region") == pytest.approx(1.24)
-    assert event["modes"]["expected"]["value"] == pytest.approx(7956.0026572)
+    assert event["modes"]["expected"]["value"] == pytest.approx(7950.06801204592)
     assert result["totals"]["expected"]["complete"] is True
 
 
@@ -1872,7 +1872,7 @@ def test_equipment_calculation_uses_reviewed_character_base_stats_when_omitted()
     response = client.post("/api/v1/moves/calculate", json=payload)
     assert response.status_code == 200, response.text
     stats = response.json()["resolved_character_snapshots"][0]["stats"]
-    assert stats["attack"] == pytest.approx(1681.2102)
+    assert stats["attack"] == pytest.approx(1681)
     assert stats["crit_rate"] == pytest.approx(0.194)
     assert stats["crit_damage"] == pytest.approx(0.98)
 
@@ -4416,7 +4416,7 @@ def test_radio_wave_walk_current_stacks_add_penetration_force_only() -> None:
     assert response.status_code == 200, response.text
     event = response.json()["events"][0]
     assert _breakdown_value(event, "penetration.force-bonus") == pytest.approx(384.0)
-    assert _breakdown_value(event, "penetration.force") == pytest.approx(2112.2)
+    assert _breakdown_value(event, "penetration.force") == pytest.approx(2112.0)
 
 
 def test_strong_enough_attack_buffs_are_two_independent_current_states() -> None:

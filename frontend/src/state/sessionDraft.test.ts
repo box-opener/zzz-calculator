@@ -16,6 +16,16 @@ it("restores the current tab, including operator, equipment and explicit choices
   text="{";
   expect(readDraft()).toEqual({});
 });
+it("restores one weathering switch while preserving an explicit opt-out",()=>{
+  const previous = {
+    teamState:createTeamState(["character:1561","character:1621"]),
+    conditionValues:{"condition:character:1621:winded":false,"condition:velina:enemy-wind-weathered":false},
+    explicitConditions:{"condition:character:1621:winded":false},
+  };
+  vi.stubGlobal("sessionStorage",{getItem:()=>JSON.stringify(previous)});
+  expect(readDraft().conditionValues).toEqual({"condition:enemy:wind-weathered":false});
+  expect(readDraft().explicitConditions).toEqual({"condition:enemy:wind-weathered":false});
+});
 it("survives unavailable storage",()=>{
   vi.stubGlobal("sessionStorage",undefined);
   expect(readDraft()).toEqual({});

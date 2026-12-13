@@ -384,7 +384,7 @@ from core.types import (
     EquipmentOwnerCapabilities,
     SkillGroup,
 )
-from core.application.scenario import CalculationScenario
+from core.application.scenario import CalculationScenario, WIND_WEATHERED
 from core.application.equipment import (
     compile_drive_discs,
     compile_wengine,
@@ -6548,6 +6548,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                 )
                 for move in SUNNA_REVIEWED_MAPPING.moves
             ),
+            mechanisms=frozenset({"ether-veil"}),
         ),
     ),
     ARIA_ID: CharacterPresentationRegistration(
@@ -7112,7 +7113,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
             possible_elements=frozenset({Element.ETHER}),
             skill_groups=frozenset(SkillGroup),
             damage_tags=frozenset(DamageTag),
-            mechanisms=frozenset({"lucia-dream-song", "lucia-ether-curtain"}),
+            mechanisms=frozenset({"lucia-dream-song", "lucia-ether-curtain", "ether-veil"}),
         ),
     ),
     CharacterId("character:1481"): CharacterPresentationRegistration(
@@ -7185,7 +7186,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
             possible_elements=frozenset({Element.ICE, Element.PHYSICAL}),
             skill_groups=frozenset(SkillGroup),
             damage_tags=frozenset(DamageTag),
-            mechanisms=frozenset({"zhao-ether-curtain", "zhao-frostbite", "zhao-charged-max-hp"}),
+            mechanisms=frozenset({"zhao-ether-curtain", "ether-veil", "zhao-frostbite", "zhao-charged-max-hp"}),
         ),
     ),
     CharacterId("character:1251"): CharacterPresentationRegistration(
@@ -7669,11 +7670,12 @@ def _release_registration(owner):
         )
 
     def compile_definition(values, team_ids, strict=True):
-        _allowed(values,frozenset({"core_level","cinema_level","skill_levels"}))
+        _allowed(values,frozenset({"core_level","cinema_level","skill_levels","character_level"}))
         if strict:
             _required(values,frozenset({"core_level","cinema_level"}))
         cfg=live34.Config(_integer_with_default(values,"core_level",7,strict),
-                          _integer_with_default(values,"cinema_level",0,strict),_skill_levels(values))
+                          _integer_with_default(values,"cinema_level",0,strict),_skill_levels(values),
+                          _integer_with_default(values,"character_level",60,False))
         others=[_REGISTRATIONS[i] for i in team_ids if i != owner]
         return live34.compile_agent(owner,load_character_record(owner),cfg,
             {r.role for r in others},{r.base_element for r in others},
@@ -7942,6 +7944,22 @@ def config_fields_for(
     )
 
 
+def normalize_weathering(values):
+    """Read old saved condition keys without duplicating an enemy state."""
+    result = dict(values)
+    legacy = (
+        "condition:velina:enemy-wind-weathered",
+        "condition:character:1621:winded",
+        "condition:character:1631:winded",
+    )
+    previous = [result.pop(key) for key in legacy if key in result]
+    if any(v is not None and not isinstance(v, bool) for v in previous):
+        raise ValueError("wind weathering condition must be boolean or null")
+    if previous:
+        result.setdefault(WIND_WEATHERED.condition_id, any(previous))
+    return result
+
+
 def build_registered_editor_view(
     character_id: str | CharacterId,
     config_values: Mapping[str, Any],
@@ -7994,7 +8012,7 @@ def build_registered_editor_view(
             )
     if condition_values is not None and not isinstance(condition_values, Mapping):
         raise ValueError("condition_values must be an object")
-    selected = condition_values or {}
+    selected = normalize_weathering(condition_values or {})
     if definition.character_id == REMIELLE_ID:
         selected = phase_damage_defaults(selected)
     scenario_conditions = tuple(
@@ -8274,6 +8292,7 @@ def build_registered_build_preview(
         diagnostic_view(item) for item in dict.fromkeys(diagnostics)
     )
     display_name = registration.catalog.display_name
+    base_stats = assembled.base_stats
     base_snapshot = panel_snapshot_view(CharacterSnapshot(owner, level, base_stats))
     current_snapshot = panel_snapshot_view(assembled.character_snapshot)
     out_of_combat_stats = dict(current_snapshot.stats)

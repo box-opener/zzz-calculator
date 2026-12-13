@@ -457,8 +457,11 @@ class EventCreationResult:
     event_template_id: EventTemplateId | None = None
     unresolved_template: Unresolved | None = None
     unique_per_source_event: bool = False
+    once_per_move: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.once_per_move, bool):
+            raise ValueError("once_per_move must be boolean")
         if not isinstance(self.unique_per_source_event, bool):
             raise ValueError("unique_per_source_event must be boolean")
 

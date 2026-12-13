@@ -180,23 +180,42 @@ def test_claret_cinema_child_has_no_chain_bonus_and_uses_special_level():
     )
 
 
-def test_sunbringer_ember_is_recorded_then_deducted_once_and_not_rescaled():
-    p = request(
-        [1601], "1601011", cinema=6, params={"1601:stored": 3210}, active=["1601:first"]
+@pytest.mark.parametrize("move,cinema,rate", [
+    ("1601011", 0, 0.6), ("1601101", 0, 0), ("1601101", 2, 0.3 * 1.35),
+    ("1601011", 6, 0.6 * 2),
+])
+def test_ember_is_separate_in_every_mode_even_with_retired_draft_inputs(move, cinema, rate):
+    p = request([1601], move, cinema=cinema, active=["1601:first"])
+    original = run(p)
+    p["parameter_values"]["parameter:character:1601:stored"] = 3210
+    p["enabled_rule_item_ids"].extend(
+        f"rule:character:1601:{name}" for name in ("stored", "detonate", "echo")
     )
     result = run(p)
-    trace = nodes(result)
-    hit = result["totals"]["expected"]["value"] - trace["sharpened.ember-damage"]
-    assert trace["sharpened.ember-gain"] == pytest.approx(hit * 0.6 * 2)
-    assert trace["sharpened.ember-damage"] == pytest.approx(3210 + hit * 0.6 * 2 * 1.8)
-    p["move_entry_id"] = "move-entry:character:1601:1601104"
-    p["parameter_values"]["parameter:character:1601:marks"] = 3
-    hit = run(p)
-    assert hit["events"][1]["repeat_count"] == 3
-    assert nodes(hit)["sharpened.ember-damage"] == 0
-    assert nodes(hit, 1)["sharpened.ember-gain"] == pytest.approx(
-        hit["events"][1]["modes"]["expected"]["value"] * 0.4 * 1.35
-    )
+    assert original["totals"] == result["totals"]
+    for name in ("ember", "other-ember"):
+        key = f"rule:character:1601:{name}"
+        if key in p["enabled_rule_item_ids"]:
+            p["enabled_rule_item_ids"].remove(key)
+    disabled = run(p)
+    for mode, total in result["totals"].items():
+        assert "sharpened.ember-damage" not in nodes(result, mode=mode)
+        assert total["ember_gain"] == pytest.approx(total["value"] * rate)
+        assert total["value"] == disabled["totals"][mode]["value"]
+        assert disabled["totals"][mode]["ember_gain"] == 0
+
+
+def test_ember_aggregates_destruction_once_and_accepts_claret():
+    result = run(request([1601], "1601104", cinema=6, params={"1601:marks": 3}))
+    assert result["events"][1]["repeat_count"] == 3
+    for mode, total in result["totals"].items():
+        parent, child = (e["modes"][mode] for e in result["events"])
+        assert child["ember_gain"] == pytest.approx(child["value"] * 3 * 0.4 * 1.35)
+        assert total["ember_gain"] == pytest.approx(parent["ember_gain"] + child["ember_gain"])
+        assert total["value"] == pytest.approx(parent["value"] + child["value"] * 3)
+    result = run(request([1611, 1601], "1611021", cinema=6))
+    child = result["events"][1]["modes"]["expected"]
+    assert result["totals"]["expected"]["ember_gain"] == pytest.approx(child["value"] * 0.4 * 1.35)
 
 
 def test_roxy_crit_uses_owner_once_and_current_er_does_not_feed_initial():
@@ -244,9 +263,9 @@ def test_robin_initial_hp_defense_cap_stun_recipient_and_guarantee():
     panel["hp"] = 30000
     p["character_builds"][cid] = dict(level=60, out_of_combat_stats=panel)
     result = run(p)
-    assert stats(result, 1)["defense"] == pytest.approx(441.1145 + 920 * 1.25)
-    assert stats(result, 2)["attack"] == pytest.approx(741.2958 + 800)
-    assert stats(result, 1)["attack"] == pytest.approx(626.0261)
+    assert stats(result, 1)["defense"] == pytest.approx(441 + 920 * 1.25)
+    assert stats(result, 2)["attack"] == pytest.approx(741 + 800)
+    assert stats(result, 1)["attack"] == pytest.approx(626)
     assert nodes(result, 1)["damage.base-value"] == pytest.approx(
         30000 * (0.44 + 16 * 0.08) * 2
     )
@@ -472,3 +491,122 @@ def test_release_discs_full_build_and_stun_wearer_threshold():
     assert stats(result, 1)["crit_damage"] == pytest.approx(0.5 + 0.384 + 0.30)
     p["enabled_rule_item_ids"].remove("rule:wengine:14162:owner:1621:crit-rate")
     assert nodes(run(p))["sharpened.damage-region"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("move", ["1611020", "1611021"])
+@pytest.mark.parametrize("marked", [False, True])
+def test_claret_c6_destruction_inherits_during_bonuses_once(move, marked):
+    p = request([1611], move, cinema=6, active=["1611:scarlet"] if marked else [])
+    result = run(p)
+    expected = stats(run(request([1611], "1611001", cinema=6)))["crit_rate"] + 0.3
+    for index in (0, 1):
+        assert nodes(result, index)["character.current.crit-rate"] == pytest.approx(expected)
+        assert nodes(result, index)["resistance.damage-ignore"] == pytest.approx(0.18)
+
+
+def test_claret_marked_crit_counts_toward_bloodmarrow_conversion():
+    p = request([1611], "1611001", active=["1611:scarlet"])
+    owner = p["primary_character_id"]
+    panel = dict(build_registered_build_preview(owner).base_stats, crit_rate=0.6)
+    p["character_builds"][owner].update(
+        base_stats=panel, wengine_id="wengine:13021", wengine_refinement=1
+    )
+    p["enabled_rule_item_ids"] = [
+        "rule:character:1611:crit-marked",
+        "rule:wengine:13021:owner:1611:overcap-crit-damage",
+    ]
+    result = run(p)
+    assert stats(result)["crit_rate"] == pytest.approx(1.1)
+    assert nodes(result)["damage.normal-bonus"] == pytest.approx(0.048)
+    p["condition_values"].clear()
+    assert nodes(run(p))["damage.normal-bonus"] == 0
+
+
+@pytest.mark.parametrize("support,suffix", [
+    (1031, "cinema6:target-crit-rate-stacks"),
+    (1521, "cinema6:team-bone-erosion"),
+    (1481, "cinema6:after-sound-hit"),
+    (1451, "core:additional-attack"),
+    (1371, "cinema1:lightning"),
+])
+def test_sharpened_hits_support_crit_and_trigger_one_teammate_follow_up(support, suffix):
+    p = request([1611, support], "1611021", cinema=6)
+    owner = f"character:{support}"
+    definition = compile_registered_definition(
+        owner, p["compile_configs"][owner], p["team_character_ids"], strict=False
+    )
+    rule = next(r for r in definition.rule_items if r.rule_id.endswith(suffix))
+    p["enabled_rule_item_ids"] = ["rule:character:1611:free", rule.rule_id]
+    p["condition_values"] = {key: True for key in rule.condition_ids}
+    if support == 1031:
+        p["parameter_values"] = {"parameter:nicole:cinema6-target-crit-stacks": 10}
+    if support == 1481:
+        p["parameter_values"] = {"parameter:dialyn:after-sound-hit-count": 1}
+        p["selected_trigger_inputs"] = [{
+            "input_id": "scenario-trigger:effect:character:1481:cinema6:after-sound-hit:actor",
+            "actor_id": p["primary_character_id"],
+        }]
+    result = run(p)
+    if support == 1031:
+        for index in (0, 1):
+            assert nodes(result, index)["character.current.crit-rate"] == pytest.approx(
+                stats(result)["crit_rate"] + 0.15
+            )
+    else:
+        assert [e["dealer_id"] for e in result["events"]] == ["character:1611"] * 2 + [owner]
+
+
+def test_robin_sharp_crit_and_roxy_duration_do_not_leak_into_direct_hit_trace():
+    p = request([1631, 1661, 1621], "1631001", weapon=True)
+    p["condition_values"] = {"condition:wengine:14166:owner:1661:shield": True}
+    result = run(p)
+    paths = {m["modifier_path"] for m in result["events"][0]["common_application_trace"]["applied_modifiers"]}
+    assert "sharpened.crit-damage" not in paths
+    assert "anomaly.attribute.duration-bonus" not in paths
+
+
+def test_weathering_single_switch_and_legacy_inputs_apply_both_bonuses_once():
+    p = request([1631, 1621, 1561], "1631001")
+    key = "condition:enemy:wind-weathered"
+    conditions = calculate_payload(p, preview_rules=True)["conditions"]
+    assert [c for c in conditions if "weathered" in c or "winded" in c] == [key]
+    for selected in ([key], ["condition:velina:enemy-wind-weathered", "condition:character:1621:winded"]):
+        p["condition_values"] = dict.fromkeys(selected, True)
+        values = nodes(run(p))
+        assert values["damage.special-independent-region"] == pytest.approx(1.1)
+        assert values["vulnerability.enemy-normal"] == pytest.approx(0.08)
+    p["condition_values"][key] = False
+    values = nodes(run(p))
+    assert values["damage.special-independent-region"] == 1
+    assert values["vulnerability.enemy-normal"] == 0
+
+
+@pytest.mark.parametrize("wind", [1561, 1621, 1631])
+def test_weathering_can_disable_automatic_turbulence(wind):
+    p = request([1641, wind], "disorder")
+    p["condition_values"] = {"condition:enemy:wind-weathered": False}
+    assert run(p)["events"][0]["damage_type"] == "disorder"
+    p["condition_values"]["condition:enemy:wind-weathered"] = True
+    assert run(p)["events"][0]["damage_subtype"] == "turbulence"
+
+
+@pytest.mark.parametrize("level,amount", [(30, 440), (60, 800)])
+def test_roxy_and_robin_scale_with_their_own_manual_build_level(level, amount):
+    p = request([1621, 1631, 1661], "1621001")
+    for owner in ("character:1621", "character:1661"):
+        p["character_builds"][owner] = dict(
+            level=level, build_mode="manual-panel",
+            out_of_combat_stats=build_registered_build_preview(owner).out_of_combat_stats,
+        )
+    result = run(p)
+    assert nodes(result)["damage.normal-bonus"] == pytest.approx(amount / 1000)
+    assert [t["resolved_value"] for t in result["panel_traces"]
+            if t["owner_character_id"] == "character:1661"] == [amount]
+
+
+def test_severian_entry_chain_is_not_a_heavy_hit_for_kafka():
+    p = request([1631, 1651], "entry-chain", cinema=4,
+                active=["1651:chain-ready", "1651:target-has-anomaly"])
+    assert len(run(p)["events"]) == 1
+    p["move_entry_id"] = "move-entry:character:1631:1631012"
+    assert run(p)["events"][1]["damage_subtype"] == "arc"

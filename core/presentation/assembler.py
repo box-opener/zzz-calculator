@@ -439,6 +439,7 @@ def build_move_calculation_view(
                 modes=mode_views,
                 common_application_trace=common_trace,
                 crit_capability=first.crit_capability.value,
+                dealer_id=first.dealer_id,
                 display_modes=event_display_modes,
             )
         )
@@ -446,6 +447,7 @@ def build_move_calculation_view(
     totals = {
         mode.value: MoveTotalsView(
             value=mode_outputs[mode].known_total,
+            ember_gain=mode_outputs[mode].ember_gain,
             complete=mode_outputs[mode].complete,
             diagnostics=tuple(
                 diagnostic_view(item) for item in mode_outputs[mode].diagnostics
@@ -622,7 +624,7 @@ def _rule_modifier_view(effect: ModifierEffect) -> RuleModifierView:
                           step=number(value.step_size))
         else:
             fields.update(parameter_id=str(value.parameter_id))
-    return RuleModifierView(result.modifier_path.value, result.operation.value,
+    return RuleModifierView(str(effect.rule.effect_id), result.modifier_path.value, result.operation.value,
                             number(value), **fields)
 
 

@@ -766,8 +766,8 @@ def test_equipment_build_uses_miyabi_level_60_stats_and_drive_disc_sources() -> 
     snapshot = result["resolved_character_snapshots"][0]  # type: ignore[index]
     provenance = result["build_provenance"]  # type: ignore[assignment]
 
-    assert snapshot["stats"]["attack"] == pytest.approx(880.6952 * 1.60 + 316.0)  # type: ignore[index]
-    assert snapshot["stats"]["anomaly_mastery"] == pytest.approx(116.0 * 1.30)  # type: ignore[index]
+    assert snapshot["stats"]["attack"] == pytest.approx(880 * 1.60 + 316.0)  # type: ignore[index]
+    assert snapshot["stats"]["anomaly_mastery"] == 150  # type: ignore[index]
     assert snapshot["stats"]["anomaly_proficiency"] == pytest.approx(238.0 + 6.0 * 2.0 * 9.0)  # type: ignore[index]
     assert snapshot["stats"]["element_damage_bonus"]["ice"] == pytest.approx(0.30)  # type: ignore[index]
     assert any(item["source_type"] == "drive-disc" for item in provenance)

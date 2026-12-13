@@ -26,6 +26,7 @@ export type TraceModifier = {
   source_label: string | null;
   source_type?: string | null;
   modifier_path: string;
+  operation?: string;
   value: number | null;
 };
 

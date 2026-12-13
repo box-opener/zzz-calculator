@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from math import ceil, floor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,10 +31,10 @@ def test_attack_breakdown_counts_weapon_as_white_and_discs_as_additional() -> No
     })
     assert response.status_code == 200, response.text
     panel = response.json()
-    white = 938.2102 + 743
+    white = 938 + 743
     assert panel["stat_breakdown"]["attack"]["white_value"] == pytest.approx(white)
-    assert panel["stat_breakdown"]["attack"]["additional_value"] == pytest.approx(white * 0.30 + 316)
-    assert panel["out_of_combat_stats"]["attack"] == pytest.approx(white * 1.30 + 316)
+    assert panel["stat_breakdown"]["attack"]["additional_value"] == pytest.approx(504 + 316)
+    assert panel["out_of_combat_stats"]["attack"] == pytest.approx(white + 504 + 316)
 
 
 @pytest.mark.parametrize("stat,main,ratio", [
@@ -51,15 +52,18 @@ def test_percentage_panel_breakdown_uses_the_matching_white_stat(stat, main, rat
     panel = response.json()
     white = panel["base_stats"][stat]
     assert panel["stat_breakdown"][stat]["white_value"] == white
-    assert panel["stat_breakdown"][stat]["additional_value"] == pytest.approx(white * ratio)
-    assert panel["out_of_combat_stats"][stat] == pytest.approx(white * (1 + ratio))
+    additional = white * ratio
+    if stat != "energy_regen":
+        additional = ceil(additional) if stat == "hp" else floor(additional)
+    assert panel["stat_breakdown"][stat]["additional_value"] == pytest.approx(additional)
+    assert panel["out_of_combat_stats"][stat] == pytest.approx(white + additional)
 
 
 def test_unknown_flat_addition_keeps_white_value_but_unknown_weapon_white_stays_missing() -> None:
     owner = CharacterId("character:1431")
     base = character_base_stats(owner)
     for layer, expected_white in (
-        (BuildContributionLayer.OUT_OF_COMBAT_FLAT, base.attack.value),
+        (BuildContributionLayer.OUT_OF_COMBAT_FLAT, int(base.attack.value)),
         (BuildContributionLayer.WHITE_VALUE, None),
     ):
         build = assemble_build(CharacterBuildDefinition(
@@ -105,10 +109,10 @@ def test_live_build_preview_returns_real_base_and_current_panel() -> None:
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["complete"] is True
-    assert payload["base_stats"]["attack"] == pytest.approx(938.2102)
+    assert payload["base_stats"]["attack"] == 938
     assert payload["base_stats"]["crit_rate"] == pytest.approx(0.194)
-    # 938.2102 character attack + 743 W-Engine white attack.
-    assert payload["out_of_combat_stats"]["attack"] == pytest.approx(1681.2102)
+    # 938 character attack + 743 W-Engine white attack.
+    assert payload["out_of_combat_stats"]["attack"] == pytest.approx(1681)
     assert any(
         item["source_type"] == "character" and item["source_label"] == "叶瞬光·角色基础"
         for item in payload["provenance"]
@@ -127,10 +131,7 @@ def test_live_rupture_panel_displays_force_from_final_out_of_combat_stats() -> N
     assert yixuan_response.status_code == 200, yixuan_response.text
     yixuan = yixuan_response.json()
     stats = yixuan["out_of_combat_stats"]
-    assert stats["penetration_force"] == pytest.approx(
-        0.30 * stats["attack"] + 0.10 * stats["hp"]
-    )
-    assert stats["penetration_force"] == pytest.approx(1099.15865)
+    assert stats["penetration_force"] == 261 + 837
 
     equipped_response = client.post(
         "/api/v1/builds/preview",
@@ -148,7 +149,7 @@ def test_live_rupture_panel_displays_force_from_final_out_of_combat_stats() -> N
     equipped_stats = equipped["out_of_combat_stats"]
     assert equipped_stats["attack"] > equipped["base_stats"]["attack"]
     assert equipped_stats["penetration_force"] == pytest.approx(
-        0.30 * equipped_stats["attack"] + 0.10 * equipped_stats["hp"]
+        floor(0.30 * equipped_stats["attack"]) + floor(0.10 * equipped_stats["hp"])
     )
 
     ye_response = client.post(
@@ -220,7 +221,7 @@ def test_build_preview_and_non_max_level_are_explicit() -> None:
         json={"character_id": "character:1311", "level": 60},
     )
     assert response.status_code == 200
-    assert response.json()["base_stats"]["attack"] == pytest.approx(715.77)
+    assert response.json()["base_stats"]["attack"] == pytest.approx(715)
 
     with pytest.raises(ValueError, match="only available at level 60"):
         build_registered_build_preview("character:1431", level=59)

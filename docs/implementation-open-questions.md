@@ -130,10 +130,10 @@ panel even when the selected core level is lower. Manual-panel mode remains
 available for user-supplied values.
 
 Yixuan's source says each point of her maximum HP adds 0.1 penetration force.
-The user confirmed the shared Force formula uses `0.30 × current attack +
-0.10 × current max HP`; the raw source and authoritative specification remain
-unchanged. The compiler uses the existing typed `PenetrationDamageEvent` and
-this shared formula without adding a second HP term. The independent Xuanmo
+The shared Force formula truncates 30% of initial ATK and 10% of initial HP
+separately. Combat gains use the same coefficients and retain fractional Force.
+The compiler uses the existing typed `PenetrationDamageEvent` without adding
+a second HP term. The independent Xuanmo
 anomaly is calculated through the static `AnomalyRecord` path, not through
 penetration force.
 
@@ -229,9 +229,10 @@ healing, and timing effects are not calculated.
 The three `追加攻击伤害倍率` curves (`1451007`, `1451010`, and `1451015`) match
 at each source skill level. They are presentation variants of one follow-up
 event. The event has `FOLLOW_UP_ATTACK` only, no fabricated MoveId or SkillGroup,
-and retains its Chorus source text. A Direct or Penetration hit from a non-Lucia
-current operator can trigger it; a hit dealt by Lucia herself does not. The
-calculation does not model the 8-second lockout or dream-resource consumption.
+and retains its Chorus source text. A Direct, Penetration or Sharpened hit
+from a non-Lucia current operator can trigger it once per static move. All
+derived hits share the same 8-second cooldown. The calculator does not
+replay elapsed time or dream-resource consumption.
 
 Ultimate damage and its single rush-collision coefficient are independently
 selectable entries. The instant Ultimate event does not automatically include a

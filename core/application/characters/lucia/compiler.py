@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ...element_scope import GENERAL_RESISTANCE_IGNORE
+from ...element_scope import ATTACK_HIT_TYPES, EXCLUDE_DERIVED_SHARPENED, GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -479,12 +479,8 @@ def _unresolved_additional_attack(
             target=EffectTarget.TEAM,
             snapshot_rule=SnapshotRule.SETTLEMENT,
             filters=(
-                AnyFilter(
-                    (
-                        DamageTypeFilter(DamageType.DIRECT),
-                        DamageTypeFilter(DamageType.PENETRATION),
-                    )
-                ),
+                ATTACK_HIT_TYPES,
+                EXCLUDE_DERIVED_SHARPENED,
                 DynamicIdentityFilter(DynamicIdentity.DAMAGE_DEALER),
                 NotFilter(DamageDealerFilter(LUCIA_ID)),
                 NotFilter(EventTemplateIdFilter(template_ref.template_id)),
@@ -494,6 +490,7 @@ def _unresolved_additional_attack(
             event_kind=BattleEventKind.DAMAGE,
             event_template_id=template_ref.template_id,
             unique_per_source_event=True,
+            once_per_move=True,  # The 8s cooldown is shared by all hits of this move.
         ),
     )
     derived = DerivedDamageEventTemplateRef(

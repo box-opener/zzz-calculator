@@ -617,7 +617,7 @@ def test_lucia_c6_applies_to_off_operator_chorus_followup_without_skill_group() 
     assert modes["non-crit"]["value"] == pytest.approx(modes["expected"]["value"])
 
 
-def test_lucia_followup_instances_are_unique_per_source_hit() -> None:
+def test_lucia_followup_cooldown_is_shared_by_hits_of_one_move() -> None:
     result = calculate_payload(
         _payload(
             primary=YIXUAN,
@@ -641,8 +641,8 @@ def test_lucia_followup_instances_are_unique_per_source_hit() -> None:
             "event:character:1451:core:additional-attack:source:"
         )
     ]
-    assert len(followups) == 2
-    assert followups[0]["semantic_id"] != followups[1]["semantic_id"]
+    assert len(followups) == 1
+    assert "basic-xuanmo-array" in followups[0]["semantic_id"]
 
 
 def test_lucia_additional_ability_eligibility_and_team_break_dark_panel_buff() -> None:

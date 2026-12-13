@@ -64,10 +64,7 @@ class CalculationNode(StrEnum):
     DAMAGE_STANDARD_CRIT_REGION = "damage.standard-crit-region"
     EMBER_RATE = "sharpened.ember-rate"
     EMBER_BONUS = "sharpened.ember-bonus"
-    EMBER_STORED = "sharpened.ember-stored"
-    EMBER_DETONATION = "sharpened.ember-detonation"
     EMBER_GAIN = "sharpened.ember-gain"
-    EMBER_DAMAGE = "sharpened.ember-damage"
     SHARP_CRIT_DAMAGE = "sharpened.crit-damage"
     SHARP_CRIT_REGION = "sharpened.crit-region"
     SHARP_DAMAGE_BONUS = "sharpened.damage-bonus"
@@ -151,6 +148,7 @@ class CalculationNode(StrEnum):
     POLAR_DISORDER_AP_COEFFICIENT = "disorder.polar.ap-coefficient"
 
     # Penetration damage.
+    PENETRATION_INITIAL_FORCE = "penetration.initial-force"
     PENETRATION_FORCE = "penetration.force"
     PENETRATION_FORCE_BONUS = "penetration.force-bonus"
     PENETRATION_DAMAGE_BONUS = "penetration.damage-bonus"

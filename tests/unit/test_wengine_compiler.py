@@ -580,7 +580,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
         )
     )
     assert build.initial_stats.attack == Resolved(1000.0)
-    assert build.initial_stats.defense.value == pytest.approx(1266.84)
+    assert build.initial_stats.defense.value == pytest.approx(1266.0)
 
     fixed_defense = BuildStatContribution(
         contribution_id="drive-disc:vanguard-test:defense-flat",
@@ -602,7 +602,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
             contributions=(*weapon.contributions, defense_disc, fixed_defense),
         )
     )
-    assert with_fixed_defense.initial_stats.defense.value == pytest.approx(1316.84)
+    assert with_fixed_defense.initial_stats.defense.value == pytest.approx(1316.0)
     assert with_fixed_defense.initial_stats.attack == Resolved(1000.0)
 
     wrong_role = compile_wengine(
@@ -1568,7 +1568,7 @@ def test_signature_static_values_flow_through_build_assembly() -> None:
     )
 
     assert result.complete is True
-    assert result.initial_stats.attack == Resolved((1000.0 + 713.0) * 1.30)
+    assert result.initial_stats.attack == Resolved(1713 + 513)
     assert result.rule_items == weapon.rule_items
 
 

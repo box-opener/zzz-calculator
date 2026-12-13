@@ -69,6 +69,11 @@ class Config:
     core_level: int
     cinema_level: int
     skill_levels: tuple[CharacterSkillLevel, ...]
+    character_level: int = 60
+
+    def __post_init__(self):
+        if isinstance(self.character_level, bool) or not 1 <= self.character_level <= 60:
+            raise ValueError("character_level must be between 1 and 60")
 
     def skill_level_for(self, group):
         return next((x.level for x in self.skill_levels if x.skill_group == group), 12)

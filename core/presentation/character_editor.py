@@ -60,6 +60,7 @@ class RuleStackView:
 
 @dataclass(frozen=True, slots=True)
 class RuleModifierView:
+    effect_id: str
     node: str
     operation: str
     value: float | None

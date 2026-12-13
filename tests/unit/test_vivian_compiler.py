@@ -602,10 +602,10 @@ def test_vivian_screenshot_calculation_shows_periodic_total_tick_and_discharge_f
     source = _event(result, "event:character:1331:ether-corrosion")
     discharge = _event(result, "event:character:1331:core-anomaly-mutation:ether")
     assert source["repeat_count"] == 20
-    assert source["modes"]["expected"]["value"] == pytest.approx(3142.4078462023012)
-    assert source["modes"]["expected"]["known_value"] == pytest.approx(62848.15692404602)
+    assert source["modes"]["expected"]["value"] == pytest.approx(3141.037068443367)
+    assert source["modes"]["expected"]["known_value"] == pytest.approx(62820.74136886733)
     assert discharge["repeat_count"] == 1
-    assert discharge["modes"]["expected"]["known_value"] == pytest.approx(6338.865107359282)
+    assert discharge["modes"]["expected"]["known_value"] == pytest.approx(6336.099974463959)
     assert _node(discharge, "anomaly.discharge.original-anomaly-multiplier")["value"] == pytest.approx(0.625)
     assert _node(discharge, "discharge.proficiency-multiplier")["value"] == pytest.approx(2.0172)
     assert _node(discharge, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.26075)

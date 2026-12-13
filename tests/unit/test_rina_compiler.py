@@ -194,7 +194,7 @@ def test_rina_source_registration_panel_defaults_and_signature() -> None:
         item for item in result["resolved_character_snapshots"]
         if item["character_id"] == str(RINA_ID)
     )
-    assert snapshot["stats"]["attack"] == pytest.approx(1401.1859)
+    assert snapshot["stats"]["attack"] == pytest.approx(1401)
     assert snapshot["stats"]["penetration_rate"] == pytest.approx(0.384)
     assert snapshot["stats"]["energy_regen"] == pytest.approx(1.8)
     normal_bonus = next(

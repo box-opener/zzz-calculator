@@ -62,7 +62,7 @@
 | `1571` | Norma | 诺姆 | 4 | 2 | 部分实现（live 3.2 raw + S-rank level-60 Fire Stun panel + 18 reviewed Fire Direct entries + Initial Crit Rate Core/Cinema rules + current Technical Gap and Term states + external Lucia/Yinhu Force-to-ATK conversion + C1/C6 scopes + `Weapon_S_1571` signature mapping; autonomous turret actor stats remain localized limits） |
 | `1581` | Remielle | 蕾米埃尔 | 4 | 3 | 部分实现（live 3.2 raw + level-60 panel + 17 Luminance Direct entries + stable formation Flow + selectable ordinary/special virtual-void source slots + typed Flare/penetration snapshots + switchable AP/C4/C6 rules; Daze/resource results remain outside the current calculation output） |
 | `1591` | Sigrid | 希格莉德 | 4 | 1 | 部分实现（live 3.2 raw + S-rank level-60 Ice Attack panel + 16 reviewed Ice/Physical Direct entries + Core/Extra/Cinema current-state rules + `wengine:14159` signature mapping; Daze, resources, and timing replay remain outside the static result contract） |
-| `1601` | Sunbringer | 挽昼 | 4 | 7 | 已接入，锐化、毁伤、烬痕、烬灭与六影追加 |
+| `1601` | Sunbringer | 挽昼 | 4 | 7 | 已接入，锐化、毁伤及单招烬痕积攒量，不模拟烬灭 |
 | `1611` | Claret | 克拉蕾 | 4 | 7 | 已接入，25 条曲线、锐暴、残痕消耗和六影毁伤 |
 | `1621` | Roxy | 洛克茜 | 4 | 2 | 已接入，回能转换、浸染、风眼、风旋与乱流 |
 | `1631` | Severian | 赛维里安 | 4 | 1 | 已接入，暴击率转攻击、连携替换与乱流 |

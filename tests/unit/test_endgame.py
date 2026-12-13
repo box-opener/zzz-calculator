@@ -166,7 +166,7 @@ def test_substat_gains_use_same_field_scene_once_and_leave_payload_unchanged():
     out=calculate_with_substat_gains(raw)
     rows={r['stat']:r for r in out['substat_gains'][0]['rows']}
     # Build rolls use white attack; in-combat percentages multiply initial attack (spec 8.4).
-    assert rows['attack-percent']['modes']['expected']['gain_ratio']==pytest.approx(.03)
+    assert rows['attack-percent']['modes']['expected']['gain_ratio']==pytest.approx(28 / 938)
     assert rows['attack-percent']['modes']['expected']['before']==calculate_payload(raw)['totals']['expected']['value']
     assert rows['crit-rate']['modes']['expected']['complete']
     assert out['scenario_provenance']['season_id']=='690471'

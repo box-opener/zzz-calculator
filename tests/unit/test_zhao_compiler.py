@@ -241,12 +241,12 @@ def test_zhao_extra_hp_percent_adds_with_equipment_percent_from_white_hp() -> No
 
     preview = build_registered_build_preview(ZHAO, level=60, discs=_hp_disc())
     assert preview.complete is True
-    assert preview.base_stats["hp"] == pytest.approx(9_117.4144)
+    assert preview.base_stats["hp"] == 9_117
     # One 30% HP main stat adds alongside Zhao's raw 18% contribution.
-    assert preview.out_of_combat_stats["hp"] == pytest.approx(9_117.4144 * (1 + 0.18 + 0.30))
+    assert preview.out_of_combat_stats["hp"] == 13_494
     hp_sources = [item for item in preview.provenance if item.stat == "hp"]
     assert [(item.layer, item.value) for item in hp_sources] == [
-        ("base-value", pytest.approx(9_117.4144)),
+        ("base-value", 9_117),
         ("out-of-combat-percent", pytest.approx(0.18)),
         ("out-of-combat-percent", pytest.approx(0.30)),
     ]
@@ -262,7 +262,7 @@ def test_zhao_extra_hp_percent_adds_with_equipment_percent_from_white_hp() -> No
     }
     calculated = calculate_payload(payload)
     assert calculated["resolved_character_snapshots"][0]["stats"]["hp"] == pytest.approx(
-        13_493.773312
+        13_494
     )
 
 

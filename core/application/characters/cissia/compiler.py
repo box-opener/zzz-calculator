@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import replace
 
-from ...element_scope import GENERAL_RESISTANCE_IGNORE
+from ...element_scope import ATTACK_HIT_TYPES, GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -744,12 +744,7 @@ def compile_cissia(
                     target=EffectTarget.TEAM,
                     snapshot_rule=SnapshotRule.SETTLEMENT,
                     filters=(
-                        AnyFilter(
-                            (
-                                DamageTypeFilter(DamageType.DIRECT),
-                                DamageTypeFilter(DamageType.PENETRATION),
-                            )
-                        ),
+                        ATTACK_HIT_TYPES,
                         # Only a reviewed primary move is a fresh team hit for
                         # the static C6 proc; generated neutral children have
                         # no MoveId and must not consume a second proc here.

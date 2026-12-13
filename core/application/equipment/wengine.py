@@ -3452,6 +3452,7 @@ def _unfettered_game_ball_rules(
                     (
                         DamageTypeFilter(DamageType.DIRECT),
                         DamageTypeFilter(DamageType.PENETRATION),
+                        DamageTypeFilter(DamageType.SHARPENED),
                     )
                 ),
             ),
@@ -4445,6 +4446,7 @@ def _panel_modifier(
     value: float,
     target: EffectTarget = EffectTarget.SELF,
     condition=None,
+    filters=(),
 ) -> ModifierEffect:
     return ModifierEffect(
         rule=_effect_rule(
@@ -4453,6 +4455,7 @@ def _panel_modifier(
             owner=owner,
             target=target,
             condition=condition,
+            filters=filters,
         ),
         result=ModifierResult(
             modifier_path=path,
@@ -5172,12 +5175,21 @@ def _dream_forge_rules(
         "铸梦炉歌：以太帷幕触发的全队增益已生效",
         "当装备者开启或延长以太帷幕的持续时间时",
     )
-    effect = _team_damage_modifier(
+    damage_effect = _team_damage_modifier(
         raw=raw,
         owner=owner,
         source=source,
         suffix="team-damage-buff",
         value=float(talent.numeric_values["team_damage_bonus"]),
+        target=EffectTarget.TEAM,
+    )
+    hp_effect = _panel_modifier(
+        raw=raw,
+        owner=owner,
+        source=source,
+        suffix="team-hp-percent-buff",
+        path=CalculationNode.CHARACTER_COMBAT_HP_PERCENT_BONUS,
+        value=float(talent.numeric_values["team_hp_percent"]),
         target=EffectTarget.TEAM,
     )
     return (
@@ -5186,14 +5198,15 @@ def _dream_forge_rules(
             owner=owner,
             source=source,
             suffix="team-damage-buff",
-            label=f"{raw.name}·全队伤害提升",
+            label=f"{raw.name}·全队伤害与生命值上限提升",
             eligibility=_capability_eligibility(
                 eligibility,
                 capabilities,
                 mechanism="ether-veil",
             ),
             condition_ids=(condition_id,),
-            effects=(effect,),
+            effects=(damage_effect, hp_effect),
+            non_stacking_group_id="wengine:14145:team-damage-buff",
         ),
     ), (condition,)
 
@@ -7527,7 +7540,7 @@ def _release_rules(raw, build_input, talent, source, eligibility, capabilities):
             stack=None, condition=None, eligible=eligibility):
         kwargs = dict(**common, suffix=key, path=node, value=float(values[key]), condition=condition)
         if panel or team:
-            effect = _panel_modifier(**kwargs, target=EffectTarget.TEAM if team else EffectTarget.SELF)
+            effect = _panel_modifier(**kwargs, target=EffectTarget.TEAM if team else EffectTarget.SELF, filters=filters)
         else:
             effect = _owner_event_modifier(**kwargs, filters=filters)
         rules.append(_rule(
@@ -7565,7 +7578,8 @@ def _release_rules(raw, build_input, talent, source, eligibility, capabilities):
             filters=(DamageTypeFilter(DamageType.DISORDER),), condition=full, eligible=ex)
     elif raw.wengine_id == "wengine:14166":
         add("sharp_crit", "全队锐暴伤害", CalculationNode.SHARP_CRIT_DAMAGE,
-            team=True, when=active("shield", "施加护盾后锐暴增益生效"))
+            team=True, filters=(DamageTypeFilter(DamageType.SHARPENED),),
+            when=active("shield", "施加护盾后锐暴增益生效"))
         follow = _capability_eligibility(eligibility, capabilities, tags=(DamageTag.FOLLOW_UP_ATTACK,))
         add("damage", "追加攻击后全队增伤层数", CalculationNode.DAMAGE_NORMAL_BONUS,
             team=True, stack=2, eligible=follow)

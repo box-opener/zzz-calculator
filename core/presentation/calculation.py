@@ -124,6 +124,7 @@ class DamageEventModeView:
     calculation_breakdown: tuple[CalculationNodeValueView, ...]
     anomaly_effect_strength_trace: "AnomalyEffectStrengthTraceView | None" = None
     anomaly_record_id: str | None = None
+    ember_gain: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +172,7 @@ class DamageEventView:
     modes: dict[str, DamageEventModeView]
     common_application_trace: EventTraceView | None
     element: str | None = None
+    dealer_id: str | None = None
     crit_capability: str = "standard"
     display_modes: tuple[str, ...] = ("non-crit", "expected", "full-crit")
 
@@ -180,6 +182,7 @@ class MoveTotalsView:
     value: float | None
     complete: bool
     diagnostics: tuple[DiagnosticView, ...]
+    ember_gain: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,6 +467,7 @@ def _mode_view(
     return DamageEventModeView(
         value=result.value if result is not None else None,
         known_value=item.known_value,
+        ember_gain=item.ember_gain,
         status=item.status.value,
         diagnostics=tuple(
             DiagnosticView(
