@@ -28,6 +28,15 @@
 
 ## 快速启动（Windows）
 
+### 方式一：免安装便携版（推荐，无需 Python / Node.js）
+
+1. 打开 [Releases 页面](https://github.com/box-opener/zzz-calculator/releases/latest)，在底部 **Assets** 下载 `zzz-calculator-v3.0-win-x64.zip`。
+2. **完整解压**到任意文件夹（不要直接在压缩软件里双击运行）。
+3. **双击 `ZZZ-Calculator.bat`**，等待 1–2 秒即会自动打开浏览器进入计算器（内置官方签名 Python 3.12 便携运行时、全部后端依赖与已构建好的前端页面，无需额外安装任何环境或联网编译）。
+4. 使用期间请保持黑色终端窗口打开；**关闭窗口或按 `Ctrl+C`** 即可停止服务。如需自定义端口或仅启动服务，可在终端中运行 `ZZZ-Calculator.bat --port 9000` 或 `--no-browser`。
+
+### 方式二：源码一键启动（适合开发者 / 跟随最新代码）
+
 1. 在 GitHub 项目页点击 **Code → Download ZIP**，下载完整项目并解压；也可使用 Git 克隆仓库。下载 ZIP 时先解压，再运行里面的文件。
 2. 打开项目根目录，也就是同时包含 `run.cmd`、`scripts`、`frontend` 和 `pyproject.toml` 的文件夹。
 3. **双击 [run.cmd](run.cmd)**，保持打开的运行窗口，等待环境配置和前端构建完成。首次启动需要联网下载依赖，耗时取决于网络情况。
