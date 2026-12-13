@@ -118,6 +118,7 @@ class CalculationNode(StrEnum):
     TURBULENCE_DAMAGE_BONUS_REGION = "anomaly.turbulence.damage-bonus-region"
 
     # Luminance.
+    LUMINANCE_BASE_MULTIPLIER = "anomaly.luminance.base-multiplier"
     LUMINANCE_MULTIPLIER = "anomaly.luminance.multiplier"
     LUMINANCE_FLARE_AP_CONTRIBUTION = "anomaly.luminance.flare-ap-contribution"
     LUMINANCE_FLARE_CINEMA_MULTIPLIER = "anomaly.luminance.flare-cinema-multiplier"

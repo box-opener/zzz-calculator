@@ -166,7 +166,7 @@ class LuminanceDamageCalculator:
         ap_contribution = modifiers[CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION]
         cinema_multiplier = _luminance_cinema_multiplier(context.modifiers, unresolved)
         multiplier = (
-            (base_multiplier + ap_contribution) * cinema_multiplier
+            base_multiplier * (1.0 + ap_contribution) * cinema_multiplier
             if base_multiplier is not None and cinema_multiplier is not None
             else None
         )
@@ -247,6 +247,7 @@ class LuminanceDamageCalculator:
         )
         assert final is not None
         flare_breakdown = (
+            node_value(CalculationNode.LUMINANCE_BASE_MULTIPLIER, base_multiplier),
             node_value(
                 CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION,
                 ap_contribution,
@@ -276,8 +277,8 @@ class LuminanceDamageCalculator:
                     ),
                     penetration_flat,
                 ),
-                node_value(CalculationNode.LUMINANCE_MULTIPLIER, multiplier),
                 *flare_breakdown,
+                node_value(CalculationNode.LUMINANCE_MULTIPLIER, multiplier),
                 node_value(
                     CalculationNode.LUMINANCE_SPECIAL_SOURCE_MULTIPLIER,
                     source_multiplier_value,

@@ -368,6 +368,8 @@ type CalculationView = {
   }[];
 };
 
+const PHASE_SHIFT = "condition:remielle:phase-shift-active";
+const PHASE_DAMAGE = "condition:remielle:phase-shift-damage-active";
 const VIVIAN_ID = "character:1331";
 const VIVIAN_DISCHARGE_ENTRY_ID = "move-entry:character:1331:discharge-current-panel";
 const VIVIAN_PROPHECY_TICK_ENTRY_ID = "move-entry:character:1331:core-prophecy-tick";
@@ -818,7 +820,7 @@ function App() {
       if (!condition.editable || moveVariantConditionIds.has(condition.condition_id)) {
         return false;
       }
-      if (condition.condition_id === "condition:remielle:enemy-prism-active") return false;
+      if ([PHASE_SHIFT, PHASE_DAMAGE, "condition:remielle:enemy-prism-active"].includes(condition.condition_id)) return false;
       if (seen.has(condition.condition_id)) return false;
       seen.add(condition.condition_id);
       return true;
@@ -881,6 +883,9 @@ function App() {
       if (normalizedOperator !== currentOperatorId || !(windowId in explicitConditionValuesRef.current)) {
         delete previewConditionSource[windowId];
         delete explicitConditionValuesRef.current[windowId];
+      }
+      if (previewConditionSource[PHASE_SHIFT] && !(PHASE_DAMAGE in previewConditionSource)) {
+        previewConditionSource[PHASE_DAMAGE] = true;
       }
       const nextEditorViews = await Promise.all(
         normalizedTeam.map((owner) => jsonRequest<EditorView>("/api/v1/definitions/preview", {
@@ -1921,6 +1926,22 @@ function App() {
           <div className="config-field-grid">{allConfigFields.filter(({ field }) => !isCharacterProgressField(field)).map(({ owner, field }) => renderCompileField(owner, field))}</div>
           {visibleScenarioConditions.length > 0 && <div className="control-list"><div className="section-heading compact"><div><p className="eyebrow">CHARACTER STATES</p><h2>角色状态</h2><p className="control-section-hint">只显示可直接理解的独立状态；招式倍率在右侧招式下拉框中选择。</p></div></div>{visibleScenarioConditions.map((condition) => <label className="toggle-row" key={condition.condition_id}><span><strong>{condition.label}</strong><small>{condition.resolution==="user-selected"?"手动选择":"配置决定"} · 影响相关规则</small></span><input type="checkbox" checked={conditionCheckboxChecked(condition.condition_id, condition.value, conditionValues)} onChange={(event) => { explicitConditionValuesRef.current[condition.condition_id] = event.target.checked; const next = { ...conditionValuesRef.current, [condition.condition_id]: event.target.checked }; commitConditionValues(next); void loadEditors(teamIds, currentOperatorId, configs, next, { conditionValues: next }); }} /></label>)}</div>}
           {teamIds.includes(remielleId) && <label className="select-field prism-control">
+            <span>蕾米埃尔 · 曙色颂·转辉（E）</span>
+            <select aria-label="相变时流与全队增伤" value={conditionValues[PHASE_SHIFT] ? "active" : conditionValues[PHASE_DAMAGE] ? "lingering" : "inactive"}
+              onChange={e=>{
+                const selected = { [PHASE_SHIFT]: e.target.value === "active", [PHASE_DAMAGE]: e.target.value !== "inactive" };
+                Object.assign(explicitConditionValuesRef.current, selected);
+                const next = {...conditionValuesRef.current, ...selected};
+                commitConditionValues(next);
+                void loadEditors(teamIds,currentOperatorId,configs,next,{conditionValues:next});
+              }}>
+              <option value="inactive">尚未进入或增伤已过期</option>
+              <option value="active">相变时流中 · 全队增伤生效</option>
+              <option value="lingering">已退出 · 进入后仍在60秒内</option>
+            </select>
+            <small>全队普通增伤随特殊技等级提升。{activeRemielleCinema >= 1 ? "一影的队友属性异常增伤仅在相变时流中生效。" : "再次进入时刷新60秒。"}</small>
+          </label>}
+          {teamIds.includes(remielleId) && <label className="select-field prism-control">
             <span>幻色来源 · 流明积蓄点</span>
             <select aria-label="幻色来源" value={conditionValues["condition:remielle:enemy-prism-active"] ? prismSource || "active" : ""}
               onChange={e=>{
@@ -2102,6 +2123,7 @@ function App() {
                     {activeEvent===event.semantic_id&&<ModalFrame drawer title={event.label.replace(/来源槽 slot-(\d+)/g, "第 $1 个来源槽")} subtitle={`${traceName(event.damage_subtype ?? event.damage_type)} · 重复 ${event.repeat_count} 次`} onClose={()=>setActiveEvent(null)}>
                       {calculatedFingerprint!==calculationFingerprint&&<p className="incomplete">配置已变化，此处为上次计算的事件。</p>}
                       {dischargeSummary&&<p className="discharge-multiplier-summary">{dischargeSummary}</p>}
+                    {event.damage_subtype === "luminance" && <FlareFormula event={event} />}
                     <div className="event-values">
                       {(event.display_modes ?? ["non-crit", "expected", "full-crit"]).map((mode) => {
                         const modeResult = event.modes[mode];
@@ -2227,6 +2249,18 @@ function App() {
       <footer className="workbench-footer"><span>ZZZ / COMBAT LAB</span><span>装备预览与伤害结算分别更新 · 配置可导出保存</span></footer>
     </main>
   );
+}
+
+function FlareFormula({event}: {event: CalculationEvent}) {
+  const values = Object.fromEntries((event.modes.expected?.calculation_breakdown ?? []).map(n=>[n.node, n.value]));
+  const base = values["anomaly.luminance.base-multiplier"];
+  const bonus = values["anomaly.luminance.flare-ap-contribution"];
+  const cinema = values["anomaly.luminance.flare-cinema-multiplier"];
+  const total = values["anomaly.luminance.multiplier"];
+  if (base == null || bonus == null || cinema == null || total == null) return null;
+  return <p className="discharge-multiplier-summary">
+    耀变倍率 {formatMultiplierPercent(base)} × (1 + {formatMultiplierPercent(bonus)}){cinema !== 1 && ` × ${cinema}`} = {formatMultiplierPercent(total)}
+  </p>;
 }
 
 function dischargeMultiplierSummary(event: CalculationEvent): string | null {

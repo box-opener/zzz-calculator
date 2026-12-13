@@ -25,6 +25,7 @@ from core.application import (
 )
 from core.application.characters.dialyn import DIALYN_ID
 from core.application.characters.remielle import REMIELLE_ID
+from core.application.characters.remielle.reviewed import phase_damage_defaults
 from core.application.characters.seed import SEED_ID
 from core.application.characters.definition import CharacterCalculationDefinition
 from core.application.characters.templates import (
@@ -2322,6 +2323,8 @@ def _scenario(
     ):
         raise ValueError("condition_values and parameter_values must be objects")
     condition_values = dict(condition_values)
+    if any(d.character_id == REMIELLE_ID for d in definitions):
+        condition_values = phase_damage_defaults(condition_values)
     known_condition_ids = {
         condition.condition_id
         for definition in definitions

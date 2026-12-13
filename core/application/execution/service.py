@@ -3005,9 +3005,8 @@ def _apply_event_multiplier_modifiers(
     if not modifiers:
         return event
     if isinstance(event, (LuminanceDamageEvent, SpecialLuminanceDamageEvent)):
-        # The Luminance calculator applies its Skill-multiplier effects after
-        # the source AP contribution, which preserves Remielle's explicit
-        # (base + AP) * Cinema-4 order.
+        # Flare scales the base by (1 + current AP bonus) and Cinema 4
+        # exactly once in the Luminance calculator.
         return event
     if not isinstance(
         event,

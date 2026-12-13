@@ -18,7 +18,7 @@ describe("calculation display formatting", () => {
 
 import { readRuleLabel, cleanRuleText, ruleModifierSummary } from "./calculationDisplay";
 it("labels anomaly subtypes, reading phases, and per-stack modifiers", () => {
-  expect(calculationNodeLabel("anomaly.luminance.flare-ap-contribution")).toBe("耀变精通附加倍率");
+  expect(calculationNodeLabel("anomaly.luminance.flare-ap-contribution")).toBe("耀变精通加成（乘算）");
   expect(calculationNodeLabel("anomaly.discharge.total-multiplier")).toBe("异放结算倍率");
   expect(calculationNodeLabel("anomaly.turbulence.total-multiplier")).toBe("乱流结算倍率");
   expect(readRuleLabel("settlement")).toBe("结算时读取");

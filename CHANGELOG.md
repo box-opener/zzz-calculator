@@ -2,6 +2,8 @@
 
 ## 开发中 · 2026-12-13
 
+- 补入蕾米埃尔「曙色颂·转辉」进入相变时流后 60 秒全队增伤，区分一影仅在状态内生效的队友属性异常增伤。耀变改按基础倍率乘以精通系数和四影系数，明细展示计算公式。
+
 - 补齐耀变、乱流、异放的异常效果强度明细。新增中文结算节点、增益数值及技能原文。蕾米埃尔二影幻色无视防御作用于耀变。
 - 新增乱流试算和多风角色候选对比。按触发顺序选择完整持续时间或剩余时间。
 - 接入 [3.4 正式版新增驱动盘](https://zenless.hoyoverse.com/zh-cn/news/167559)星之碑、赤翼夜曲，图标来自 [Enka 星之碑](https://enka.network/ui/zzz/SuitMonumentoftheStar.png)和 [Enka 赤翼夜曲](https://enka.network/ui/zzz/SuitBloodwingNocturne.png)。

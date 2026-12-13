@@ -355,6 +355,7 @@ from core.application.characters.yidhari import (
     compile_yidhari,
     load_raw_record as load_yidhari_raw_record,
 )
+from core.application.characters.remielle.reviewed import phase_damage_defaults
 from core.application.characters.remielle import (
     REMIELLE_ID,
     RemielleCompileConfig,
@@ -7994,6 +7995,8 @@ def build_registered_editor_view(
     if condition_values is not None and not isinstance(condition_values, Mapping):
         raise ValueError("condition_values must be an object")
     selected = condition_values or {}
+    if definition.character_id == REMIELLE_ID:
+        selected = phase_damage_defaults(selected)
     scenario_conditions = tuple(
         (
             condition
