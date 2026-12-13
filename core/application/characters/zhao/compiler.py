@@ -110,7 +110,7 @@ _BASIC = frozenset({DamageTag.BASIC_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 
 def load_raw_record(data: Mapping[str, object]) -> NanokaRawRecord:

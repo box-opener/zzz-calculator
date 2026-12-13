@@ -44,6 +44,7 @@ from ..regions import (
     calculate_resistance_region,
 )
 from ..result import CalculationResult
+from ._historical_anomaly import record_penetration
 from .errors import InvalidCalculationContextError
 
 
@@ -251,12 +252,9 @@ class DisorderDamageCalculator:
             unresolved.append(event.multiplier)
             disorder_multiplier = None
 
-        penetration_rate = _resolved_number(
-            damage_dealer.settlement_stats.penetration_rate,
-            unresolved,
-        )
-        penetration_flat = _resolved_number(
-            damage_dealer.settlement_stats.penetration_flat,
+        penetration_rate, penetration_flat = record_penetration(
+            record,
+            "disorder",
             unresolved,
         )
         initial_defense = _resolved_number(
@@ -383,6 +381,14 @@ class DisorderDamageCalculator:
                 CalculationNode.ANOMALY_EFFECT_STRENGTH,
                 anomaly_effect_strength,
             ),
+            _node(
+                CalculationNode.ANOMALY_RECORD_PENETRATION_RATE,
+                penetration_rate,
+            ),
+            _node(
+                CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT,
+                penetration_flat,
+            ),
             _node(CalculationNode.DISORDER_TOTAL_MULTIPLIER, total_multiplier),
             _node(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
         )
@@ -451,6 +457,8 @@ class PolarDisorderDamageCalculator:
                 "target snapshot does not match DamageEvent target"
             )
 
+        snapshots = _snapshot_index(context.character_snapshots)
+        damage_dealer = _required_snapshot(snapshots, event.metadata.damage_dealer)
         records = _record_index(context.history_records)
         record = records.get(event.history_record_source)
         unresolved: list[Unresolved] = []
@@ -490,6 +498,8 @@ class PolarDisorderDamageCalculator:
                     reason=UnresolvedReason.MISSING_DATA,
                     notes="selected anomaly record duration is missing",
                 ),
+                penetration_rate=damage_dealer.settlement_stats.penetration_rate,
+                penetration_flat=damage_dealer.settlement_stats.penetration_flat,
             )
         else:
             if record.target_enemy != event.metadata.target_enemy:
@@ -508,8 +518,6 @@ class PolarDisorderDamageCalculator:
                     "selected Polar anomaly record actor does not match its source identity"
                 )
 
-        snapshots = _snapshot_index(context.character_snapshots)
-        damage_dealer = _required_snapshot(snapshots, event.metadata.damage_dealer)
         if isinstance(event.crit_rule, Unresolved):
             unresolved.append(event.crit_rule)
         elif not isinstance(event.crit_rule, NoCritRule):

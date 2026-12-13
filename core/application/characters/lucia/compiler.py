@@ -114,7 +114,7 @@ _COUNTER = frozenset({DamageTag.DODGE_COUNTER})
 _SPECIAL = frozenset({DamageTag.SPECIAL_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 _EX_HP_COMPONENT_EFFECT_ID = EffectId(
     "effect:character:1451:ex-special:chorus-hp-final-hit"
 )

@@ -3499,18 +3499,18 @@ def test_reverb_mark_ii_mixed_refinements_select_max_for_each_team_stat_path() -
 def test_treasure_chest_team_unique_uses_max_while_each_wearer_keeps_self_energy() -> None:
     owners = (
         ("character:1311", "wengine:13103", 1, "ether"),
-        ("character:1411", "wengine:13103", 5, "physical"),
+        ("character:1031", "wengine:13103", 5, "ether"),
     )
     payload = _with_supporting_wengine(_valid_calculation_payload(), list(owners))
     payload["enabled_rule_item_ids"] = [
         "rule:wengine:13103:owner:1311:all-damage-buff",
         "rule:wengine:13103:owner:1311:energy-regen-flat",
-        "rule:wengine:13103:owner:1411:all-damage-buff",
-        "rule:wengine:13103:owner:1411:energy-regen-flat",
+        "rule:wengine:13103:owner:1031:all-damage-buff",
+        "rule:wengine:13103:owner:1031:energy-regen-flat",
     ]
     payload["condition_values"] = {
         "condition:wengine:13103:owner:1311:ether-triggered-buff-active": True,
-        "condition:wengine:13103:owner:1411:ether-triggered-buff-active": True,
+        "condition:wengine:13103:owner:1031:ether-triggered-buff-active": True,
     }
     baseline_payload = deepcopy(payload)
     baseline_payload["enabled_rule_item_ids"] = []
@@ -3532,8 +3532,8 @@ def test_treasure_chest_team_unique_uses_max_while_each_wearer_keeps_self_energy
     assert after["character:1311"]["energy_regen"] == pytest.approx(
         before["character:1311"]["energy_regen"] + 0.5
     )
-    assert after["character:1411"]["energy_regen"] == pytest.approx(
-        before["character:1411"]["energy_regen"] + 0.8
+    assert after["character:1031"]["energy_regen"] == pytest.approx(
+        before["character:1031"]["energy_regen"] + 0.8
     )
     event = result["events"][0]
     team_bonus = [
@@ -5486,24 +5486,20 @@ def test_roaring_ride_random_effect_states_are_independent_and_use_anomaly_profi
 
 def test_box_cutter_followup_state_applies_physical_damage_and_daze_without_current_followup_filter() -> None:
     payload = _single_wengine_payload(
-        "character:1251",
-        "move-entry:character:1251:dash-entry",
+        "character:1351",
+        "move-entry:pulchra:1351:dash-attack",
         "wengine:13135",
         5,
-        element="electric",
+        element="physical",
     )
-    payload["character_builds"]["character:1251"]["base_stats"][
+    payload["character_builds"]["character:1351"]["base_stats"][
         "element_damage_bonus"
     ]["physical"] = 0.0
-    payload["character_builds"]["character:1251"]["base_stats"][
-        "element_damage_bonus"
-    ]["electric"] = 0.0
     payload["enemy"]["damage_resistance"]["physical"] = 0.2
-    payload["enemy"]["damage_resistance"]["electric"] = 0.2
-    rule = "rule:wengine:13135:owner:1251:follow-up-attack-damage-daze"
+    rule = "rule:wengine:13135:owner:1351:follow-up-attack-damage-daze"
     payload["enabled_rule_item_ids"] = [rule]
     payload["condition_values"] = {
-        "condition:wengine:13135:owner:1251:follow-up-attack-buffs-active": True
+        "condition:wengine:13135:owner:1351:follow-up-attack-buffs-active": True
     }
     result = client.post("/api/v1/moves/calculate", json=payload)
     assert result.status_code == 200, result.text

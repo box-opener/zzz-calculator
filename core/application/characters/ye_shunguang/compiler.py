@@ -6,6 +6,7 @@ from core.types import (
     CharacterId,
     CharacterRole,
     CalculationNode,
+    CreatedByEffectFilter,
     CurrentAttackValueSource,
     DamageMultiplier,
     DamageType,
@@ -25,6 +26,7 @@ from core.types import (
     ModifierEffect,
     ModifierResult,
     MoveId,
+    NotFilter,
     Resolved,
     RuleSource,
     RuleSourceId,
@@ -60,6 +62,7 @@ from ...scenario import (
 )
 from ..definition import CharacterCalculationDefinition
 from ..nanoka_compiler import effective_skill_level
+from ..sunna.compiler import _cat_gaze_effect_id
 from ..templates import DirectDamageEventTemplate
 from .reviewed import (
     HAS_QINGMING_CONDITION_KEY,
@@ -688,6 +691,13 @@ def compile_ye_shunguang(
                     target=EffectTarget.ENEMY,
                     operation=EffectOperation.SET,
                     condition=DynamicIdentityCondition(DynamicIdentity.DAMAGE_DEALER),
+                    filters=(
+                        NotFilter(
+                            CreatedByEffectFilter(
+                                _cat_gaze_effect_id(raw_record.character_id)
+                            )
+                        ),
+                    ),
                 ),
             ),
         ),

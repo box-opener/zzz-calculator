@@ -39,7 +39,7 @@ _EX_SPECIAL = frozenset({DamageTag.EX_SPECIAL_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 MANATO_BASIC_MOVE_ID = MoveId("move:manato:basic-blazing-wind-slash")
 MANATO_EMPOWERED_BASIC_MOVE_ID = MoveId("move:manato:basic-blazing-wind-hidden-cut")

@@ -36,6 +36,7 @@ from ._historical_anomaly import (
     fixed_multiplier,
     modifier_totals,
     node_value,
+    record_penetration,
     require_historical_context,
     resolved_number,
 )
@@ -124,12 +125,9 @@ class TurbulenceDamageCalculator:
             record.record_id,
             unresolved,
         )
-        penetration_rate = resolved_number(
-            damage_dealer.settlement_stats.penetration_rate,
-            unresolved,
-        )
-        penetration_flat = resolved_number(
-            damage_dealer.settlement_stats.penetration_flat,
+        penetration_rate, penetration_flat = record_penetration(
+            record,
+            "turbulence",
             unresolved,
         )
         initial_defense = resolved_number(
@@ -192,7 +190,8 @@ class TurbulenceDamageCalculator:
         )
         turbulence_bonus = calculate_turbulence_damage_bonus_region(
             TurbulenceDamageBonusRegionInput(
-                modifiers[CalculationNode.TURBULENCE_DAMAGE_BONUS]
+                damage_bonus=modifiers[CalculationNode.TURBULENCE_DAMAGE_BONUS],
+                anomaly_damage_bonus=historical_anomaly_bonus - 1.0,
             )
         )
         defense = calculate_defense_region(
@@ -232,7 +231,6 @@ class TurbulenceDamageCalculator:
         assert vulnerability.value is not None
         final = (
             base_damage
-            * historical_anomaly_bonus
             * crit.value
             * turbulence_bonus.value
             * defense.value
@@ -244,12 +242,18 @@ class TurbulenceDamageCalculator:
             value=final,
             breakdown=(
                 node_value(CalculationNode.ANOMALY_EFFECT_STRENGTH, effect_strength),
+                node_value(
+                    CalculationNode.ANOMALY_RECORD_PENETRATION_RATE,
+                    penetration_rate,
+                ),
+                node_value(
+                    CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT,
+                    penetration_flat,
+                ),
                 node_value(CalculationNode.TURBULENCE_TOTAL_MULTIPLIER, multiplier),
                 node_value(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
-                node_value(
-                    CalculationNode.ANOMALY_DAMAGE_BONUS_REGION,
-                    historical_anomaly_bonus,
-                ),
+                node_value(CalculationNode.ANOMALY_CRIT_RATE, crit_rate),
+                node_value(CalculationNode.ANOMALY_CRIT_DAMAGE, crit_damage),
                 *crit.breakdown,
                 *turbulence_bonus.breakdown,
                 *defense.breakdown,

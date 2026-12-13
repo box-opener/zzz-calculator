@@ -662,7 +662,7 @@ def compile_manato(
             AnyFilter(
                 (
                     DamageTagFilter(DamageTag.BASIC_ATTACK),
-                    DamageTagFilter(DamageTag.FOLLOW_UP_ATTACK),
+                    DamageTagFilter(DamageTag.ASSIST_FOLLOW_UP),
                 )
             ),
         ),

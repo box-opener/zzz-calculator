@@ -51,7 +51,7 @@ _EX_SPECIAL = DIALYN_EX_CINEMA6_TAGS
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 
 def _p(

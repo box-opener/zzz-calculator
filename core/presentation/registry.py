@@ -470,6 +470,44 @@ def _slider_field(
     )
 
 
+def _scopes(
+    *items: tuple[Element, SkillGroup | None, tuple[DamageTag, ...]],
+) -> frozenset[EquipmentDamageScope]:
+    return frozenset(
+        EquipmentDamageScope(element, group, frozenset(tags))
+        for element, group, tags in items
+    )
+
+
+def _scoped_capabilities(
+    *,
+    character_id: CharacterId,
+    role: CharacterRole,
+    damage_scopes: frozenset[EquipmentDamageScope],
+    possible_elements: frozenset[Element] | None = None,
+    mechanisms: frozenset[str] = frozenset(),
+    native_element: Element | None = None,
+) -> EquipmentOwnerCapabilities:
+    return EquipmentOwnerCapabilities(
+        character_id=character_id,
+        role=role,
+        possible_elements=(
+            possible_elements
+            if possible_elements is not None
+            else frozenset(scope.element for scope in damage_scopes)
+        ),
+        skill_groups=frozenset(
+            scope.skill_group for scope in damage_scopes if scope.skill_group is not None
+        ),
+        damage_tags=frozenset(
+            tag for scope in damage_scopes for tag in scope.damage_tags
+        ),
+        mechanisms=mechanisms,
+        damage_scopes=damage_scopes,
+        native_element=native_element,
+    )
+
+
 def _physical_attack_equipment_capabilities(
     character_id: CharacterId,
 ) -> EquipmentOwnerCapabilities:
@@ -585,6 +623,7 @@ def _ben_equipment_capabilities() -> EquipmentOwnerCapabilities:
             tag for spec in BEN_REVIEWED_MAPPING.moves for tag in spec.damage_tags
         ),
         damage_scopes=scopes,
+        mechanisms=frozenset({"shield"}),
         native_element=Element.FIRE,
     )
 
@@ -5007,12 +5046,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ICE,
         compile_definition=_compile_yidhari,
         config_fields=_yidhari_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=YIDHARI_ID,
             role=CharacterRole.RUPTURE,
             possible_elements=frozenset({Element.ICE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"rupture-krakens-cradle"}),
             damage_scopes=frozenset(
                 {
@@ -5061,7 +5098,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(
                         Element.ICE,
                         SkillGroup.ASSIST,
-                        frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK}),
+                        frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP}),
                     ),
                 }
             ),
@@ -5082,13 +5119,11 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.LUMINANCE,
         compile_definition=_compile_remielle,
         config_fields=_remielle_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=REMIELLE_ID,
             role=CharacterRole.ANOMALY,
             native_element=Element.LUMINANCE,
             possible_elements=frozenset({Element.LUMINANCE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"remielle-luminance-flare"}),
             damage_scopes=frozenset(
                 {
@@ -5137,7 +5172,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(
                         Element.LUMINANCE,
                         SkillGroup.ASSIST,
-                        frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK}),
+                        frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP}),
                     ),
                 }
             ),
@@ -5159,12 +5194,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.WIND,
         compile_definition=_compile_velina,
         config_fields=_velina_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=VELINA_ID,
             role=CharacterRole.ANOMALY,
             possible_elements=frozenset({Element.WIND}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"velina-wind-weathering", "velina-turbulence"}),
             damage_scopes=frozenset(
                 {
@@ -5227,12 +5260,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.FIRE,
         compile_definition=_compile_soldier11,
         config_fields=_soldier11_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=SOLDIER11_ID,
             role=CharacterRole.ATTACK,
             possible_elements=frozenset({Element.PHYSICAL, Element.FIRE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             damage_scopes=frozenset(
                 {
                     EquipmentDamageScope(
@@ -5290,7 +5321,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(
                         Element.FIRE,
                         SkillGroup.ASSIST,
-                        frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK}),
+                        frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP}),
                     ),
                 }
             ),
@@ -5311,12 +5342,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ETHER,
         compile_definition=_compile_nicole,
         config_fields=_nicole_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=NICOLE_ID,
             role=CharacterRole.SUPPORT,
             possible_elements=frozenset({Element.ETHER, Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             damage_scopes=frozenset(
                 {
                     EquipmentDamageScope(Element.PHYSICAL, SkillGroup.BASIC_ATTACK, frozenset({DamageTag.BASIC_ATTACK})),
@@ -5327,7 +5356,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(Element.ETHER, SkillGroup.CHAIN_ATTACK, frozenset({DamageTag.CHAIN_ATTACK})),
                     EquipmentDamageScope(Element.ETHER, SkillGroup.ULTIMATE, frozenset({DamageTag.ULTIMATE})),
                     EquipmentDamageScope(Element.ETHER, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST})),
-                    EquipmentDamageScope(Element.ETHER, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})),
+                    EquipmentDamageScope(Element.ETHER, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})),
                 }
             ),
         ),
@@ -5347,12 +5376,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_nekomata,
         config_fields=_nekomata_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=NEKOMATA_ID,
             role=CharacterRole.ATTACK,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             damage_scopes=frozenset(
                 {
                     EquipmentDamageScope(Element.PHYSICAL, SkillGroup.BASIC_ATTACK, frozenset({DamageTag.BASIC_ATTACK})),
@@ -5363,7 +5390,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, frozenset({DamageTag.CHAIN_ATTACK})),
                     EquipmentDamageScope(Element.PHYSICAL, SkillGroup.ULTIMATE, frozenset({DamageTag.ULTIMATE})),
                     EquipmentDamageScope(Element.PHYSICAL, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST})),
-                    EquipmentDamageScope(Element.PHYSICAL, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})),
+                    EquipmentDamageScope(Element.PHYSICAL, SkillGroup.ASSIST, frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})),
                 }
             ),
         ),
@@ -5474,6 +5501,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
             character_id=CAESAR_ID,
             role=CharacterRole.DEFENSE,
             possible_elements=frozenset({Element.PHYSICAL}),
+            mechanisms=frozenset({"shield"}),
             skill_groups=frozenset(
                 {
                     SkillGroup.BASIC_ATTACK,
@@ -5796,24 +5824,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ELECTRIC,
         compile_definition=_compile_seth,
         config_fields=_seth_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=SETH_ID,
             role=CharacterRole.DEFENSE,
             possible_elements=frozenset({Element.PHYSICAL, Element.ELECTRIC}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                }
-            ),
+            mechanisms=frozenset({"shield"}),
             native_element=Element.ELECTRIC,
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ELECTRIC, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ELECTRIC, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     PIPER_ID: CharacterPresentationRegistration(
@@ -5831,24 +5858,21 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_piper,
         config_fields=_piper_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=PIPER_ID,
             role=CharacterRole.ANOMALY,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                }
-            ),
             native_element=Element.PHYSICAL,
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     PULCHRA_ID: CharacterPresentationRegistration(
@@ -5867,25 +5891,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_pulchra,
         config_fields=_pulchra_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=PULCHRA_ID,
             role=CharacterRole.STUN,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                    DamageTag.FOLLOW_UP_ATTACK,
-                }
-            ),
             native_element=Element.PHYSICAL,
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     HUGO_ID: CharacterPresentationRegistration(
@@ -5903,24 +5924,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ICE,
         compile_definition=_compile_hugo,
         config_fields=_hugo_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=HUGO_ID,
             role=CharacterRole.ATTACK,
             possible_elements=frozenset({Element.PHYSICAL, Element.ICE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                }
-            ),
             native_element=Element.ICE,
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ICE, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ICE, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ICE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ICE, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.ICE, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ICE, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ICE, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     ORPHIE_MAGUS_ID: CharacterPresentationRegistration(
@@ -5939,25 +5958,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.FIRE,
         compile_definition=_compile_orphie_magus,
         config_fields=_orphie_magus_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=ORPHIE_MAGUS_ID,
             role=CharacterRole.ATTACK,
             possible_elements=frozenset({Element.PHYSICAL, Element.FIRE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                    DamageTag.FOLLOW_UP_ATTACK,
-                }
-            ),
             native_element=Element.FIRE,
+            damage_scopes=_scopes(
+                (Element.FIRE, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.FIRE, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.FIRE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.FIRE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.FIRE, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.FIRE, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.FIRE, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.FIRE, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     EVELYN_ID: CharacterPresentationRegistration(
@@ -5976,24 +5992,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.FIRE,
         compile_definition=_compile_evelyn,
         config_fields=_evelyn_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=EVELYN_ID,
             role=CharacterRole.ATTACK,
             possible_elements=frozenset({Element.PHYSICAL, Element.FIRE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                }
-            ),
             native_element=Element.FIRE,
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.FIRE, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.FIRE, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.FIRE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.FIRE, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.FIRE, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.FIRE, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.FIRE, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     LUCY_ID: CharacterPresentationRegistration(
@@ -6177,12 +6191,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ELECTRIC,
         compile_definition=_compile_anby,
         config_fields=_anby_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=ANBY_ID,
             role=CharacterRole.STUN,
             possible_elements=frozenset({Element.PHYSICAL, Element.ELECTRIC}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"anby-counter-energy", "anby-cinema6-charges"}),
             damage_scopes=frozenset(
                 {
@@ -6236,7 +6248,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(
                         Element.ELECTRIC,
                         SkillGroup.ASSIST,
-                        frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK}),
+                        frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP}),
                     ),
                 }
             ),
@@ -6293,12 +6305,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ETHER,
         compile_definition=_compile_astra,
         config_fields=_astra_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1311"),
             role=CharacterRole.SUPPORT,
             possible_elements=frozenset({Element.ETHER}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
+            damage_scopes=_scopes(
+                (Element.ETHER, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ETHER, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK, DamageTag.TREMOLO)),
+                (Element.ETHER, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ETHER, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.TREMOLO)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK, DamageTag.TREMOLO)),
+                (Element.ETHER, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ETHER, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP)),
+                (Element.ETHER, None, (DamageTag.CLUSTER,)),
+            ),
         ),
     ),
     CharacterId("character:1431"): CharacterPresentationRegistration(
@@ -6316,14 +6339,28 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_ye,
         config_fields=_ye_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1431"),
             role=CharacterRole.ATTACK,
             native_element=Element.PHYSICAL,
             possible_elements=frozenset({Element.PHYSICAL, Element.LINREN}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"ether-veil"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.LINREN, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.LINREN, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.LINREN, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.LINREN, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.LINREN, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.LINREN, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     CharacterId("character:1401"): CharacterPresentationRegistration(
@@ -6341,13 +6378,21 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_alice,
         config_fields=_alice_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1401"),
             role=CharacterRole.ANOMALY,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"alice-polar-assault", "alice-physical-anomaly"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     CharacterId("character:1411"): CharacterPresentationRegistration(
@@ -6365,13 +6410,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_yuzuha,
         config_fields=_yuzuha_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1411"),
             role=CharacterRole.SUPPORT,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"yuzuha-tanuki-wish"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     YINHU_ID: CharacterPresentationRegistration(
@@ -6389,25 +6443,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_yinhu,
         config_fields=_yinhu_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=YINHU_ID,
             role=CharacterRole.DEFENSE,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                {
-                    DamageTag.BASIC_ATTACK,
-                    DamageTag.DASH_ATTACK,
-                    DamageTag.DODGE_COUNTER,
-                    DamageTag.SPECIAL_ATTACK,
-                    DamageTag.EX_SPECIAL_ATTACK,
-                    DamageTag.CHAIN_ATTACK,
-                    DamageTag.ULTIMATE,
-                    DamageTag.ASSIST,
-                }
-            ),
             native_element=Element.PHYSICAL,
             mechanisms=frozenset({"yinhu-tongqiao"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     MANATO_ID: CharacterPresentationRegistration(
@@ -6425,17 +6476,21 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.FIRE,
         compile_definition=_compile_manato,
         config_fields=_manato_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=MANATO_ID,
             role=CharacterRole.RUPTURE,
-            possible_elements=frozenset({Element.PHYSICAL, Element.FIRE}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(
-                tag
-                for move in MANATO_REVIEWED_MAPPING.moves
-                for tag in move.damage_tags
+            possible_elements=frozenset(
+                move.element for move in MANATO_REVIEWED_MAPPING.moves
             ),
             mechanisms=frozenset({"manato-ember-heart"}),
+            damage_scopes=frozenset(
+                EquipmentDamageScope(
+                    move.element,
+                    move.skill_group,
+                    move.damage_tags,
+                )
+                for move in MANATO_REVIEWED_MAPPING.moves
+            ),
         ),
     ),
     BANYUE_ID: CharacterPresentationRegistration(
@@ -6493,20 +6548,20 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ELECTRIC,
         compile_definition=_compile_seed,
         config_fields=_seed_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=SEED_ID,
             role=CharacterRole.ATTACK,
             native_element=Element.ELECTRIC,
             possible_elements=frozenset(
                 move.element for move in SEED_REVIEWED_MAPPING.moves
             ),
-            skill_groups=frozenset(
-                move.skill_group for move in SEED_REVIEWED_MAPPING.moves
-            ),
-            damage_tags=frozenset(
-                tag
+            damage_scopes=frozenset(
+                EquipmentDamageScope(
+                    move.element,
+                    move.skill_group,
+                    move.damage_tags,
+                )
                 for move in SEED_REVIEWED_MAPPING.moves
-                for tag in move.damage_tags
             ),
         ),
     ),
@@ -6941,13 +6996,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ELECTRIC,
         compile_definition=_compile_trigger,
         config_fields=_trigger_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1361"),
             role=CharacterRole.STUN,
             possible_elements=frozenset({Element.ELECTRIC, Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"trigger-follow-up", "trigger-sniper-stance"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK, DamageTag.FOLLOW_UP_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ELECTRIC, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.ELECTRIC, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ELECTRIC, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ELECTRIC, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     CharacterId("character:1091"): CharacterPresentationRegistration(
@@ -6965,15 +7030,24 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ICE,
         compile_definition=_compile_miyabi,
         config_fields=_miyabi_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1091"),
             role=CharacterRole.ANOMALY,
             possible_elements=frozenset(
                 {Element.ICE, Element.LIESHUANG, Element.PHYSICAL}
             ),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"miyabi-icefire", "miyabi-frostburn-break"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.LIESHUANG, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.LIESHUANG, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.LIESHUANG, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.LIESHUANG, SkillGroup.SPECIAL_ATTACK, (DamageTag.EX_SPECIAL_ATTACK,)),
+                (Element.LIESHUANG, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.LIESHUANG, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.LIESHUANG, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     YANAGI_ID: CharacterPresentationRegistration(
@@ -7083,13 +7157,21 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ETHER,
         compile_definition=_compile_yixuan,
         config_fields=_yixuan_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1371"),
             role=CharacterRole.RUPTURE,
             possible_elements=frozenset({Element.ETHER, Element.XUANMO}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"yixuan-penetration"}),
+            damage_scopes=_scopes(
+                (Element.XUANMO, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.XUANMO, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.XUANMO, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.XUANMO, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.XUANMO, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.XUANMO, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.XUANMO, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.XUANMO, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+            ),
         ),
     ),
     CharacterId("character:1451"): CharacterPresentationRegistration(
@@ -7107,13 +7189,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ETHER,
         compile_definition=_compile_lucia,
         config_fields=_lucia_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1451"),
             role=CharacterRole.SUPPORT,
             possible_elements=frozenset({Element.ETHER}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"lucia-dream-song", "lucia-ether-curtain", "ether-veil"}),
+            damage_scopes=_scopes(
+                (Element.ETHER, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ETHER, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ETHER, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.ETHER, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ETHER, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP)),
+                (Element.ETHER, None, (DamageTag.FOLLOW_UP_ATTACK,)),
+            ),
         ),
     ),
     CharacterId("character:1481"): CharacterPresentationRegistration(
@@ -7131,13 +7223,22 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.PHYSICAL,
         compile_definition=_compile_dialyn,
         config_fields=_dialyn_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1481"),
             role=CharacterRole.STUN,
             possible_elements=frozenset({Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"dialyn-good-review", "dialyn-after-sound"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.PHYSICAL, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.PHYSICAL, SkillGroup.ASSIST, (DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP)),
+            ),
         ),
     ),
     CharacterId("character:1331"): CharacterPresentationRegistration(
@@ -7155,13 +7256,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ETHER,
         compile_definition=_compile_vivian,
         config_fields=_vivian_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1331"),
             role=CharacterRole.ANOMALY,
-            possible_elements=frozenset({Element.ETHER, Element.XUANMO}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
+            possible_elements=frozenset({Element.ETHER, Element.XUANMO, Element.PHYSICAL}),
             mechanisms=frozenset({"vivian-prophecy", "vivian-discharge"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ETHER, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.PHYSICAL, SkillGroup.DODGE, (DamageTag.DASH_ATTACK,)),
+                (Element.ETHER, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ETHER, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.ETHER, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ETHER, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.ETHER, SkillGroup.ASSIST, (DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP)),
+            ),
         ),
     ),
     CharacterId("character:1341"): CharacterPresentationRegistration(
@@ -7179,14 +7290,23 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ICE,
         compile_definition=_compile_zhao,
         config_fields=_zhao_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1341"),
             role=CharacterRole.DEFENSE,
             native_element=Element.ICE,
             possible_elements=frozenset({Element.ICE, Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"zhao-ether-curtain", "ether-veil", "zhao-frostbite", "zhao-charged-max-hp"}),
+            damage_scopes=_scopes(
+                (Element.PHYSICAL, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ICE, SkillGroup.BASIC_ATTACK, (DamageTag.BASIC_ATTACK,)),
+                (Element.ICE, SkillGroup.DODGE, (DamageTag.DODGE_COUNTER,)),
+                (Element.ICE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK,)),
+                (Element.ICE, SkillGroup.SPECIAL_ATTACK, (DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK)),
+                (Element.ICE, SkillGroup.CHAIN_ATTACK, (DamageTag.CHAIN_ATTACK,)),
+                (Element.ICE, SkillGroup.ULTIMATE, (DamageTag.ULTIMATE,)),
+                (Element.ICE, SkillGroup.ASSIST, (DamageTag.ASSIST,)),
+                (Element.ICE, SkillGroup.ASSIST, (DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP)),
+            ),
         ),
     ),
     CharacterId("character:1251"): CharacterPresentationRegistration(
@@ -7204,12 +7324,10 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
         base_element=Element.ELECTRIC,
         compile_definition=_compile_qingyi,
         config_fields=_qingyi_fields,
-        equipment_capabilities=EquipmentOwnerCapabilities(
+        equipment_capabilities=_scoped_capabilities(
             character_id=CharacterId("character:1251"),
             role=CharacterRole.STUN,
             possible_elements=frozenset({Element.ELECTRIC, Element.PHYSICAL}),
-            skill_groups=frozenset(SkillGroup),
-            damage_tags=frozenset(DamageTag),
             mechanisms=frozenset({"qingyi-flashover", "qingyi-subjugation"}),
             damage_scopes=frozenset(
                 {
@@ -7263,7 +7381,7 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     EquipmentDamageScope(
                         Element.ELECTRIC,
                         SkillGroup.ASSIST,
-                        frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK}),
+                        frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP}),
                     ),
                 }
             ),
@@ -7483,7 +7601,6 @@ _REGISTRATIONS: dict[CharacterId, CharacterPresentationRegistration] = {
                     DamageTag.CHAIN_ATTACK,
                     DamageTag.ULTIMATE,
                     DamageTag.ASSIST,
-                    DamageTag.FOLLOW_UP_ATTACK,
                 }
             ),
             damage_scopes=frozenset(
@@ -7693,6 +7810,7 @@ def _release_registration(owner):
             possible_elements=frozenset({element}),
             skill_groups=frozenset(m.skill_group for m in moves if m.skill_group),
             damage_tags=frozenset(t for m in moves for t in m.damage_tags),
+            mechanisms=frozenset({"shield"}) if owner == CharacterId("character:1661") else frozenset(),
             damage_scopes=frozenset(EquipmentDamageScope(element,m.skill_group,m.damage_tags) for m in moves)),
     )
 

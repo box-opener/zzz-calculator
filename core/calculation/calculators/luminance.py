@@ -236,7 +236,11 @@ class LuminanceDamageCalculator:
         # imports ordinary crit or the crit capability of its virtual source.
         shared_rate = modifiers[CalculationNode.SHARED_ANOMALY_CRIT_RATE]
         crit_factor = 1.0 + min(1.0, max(0.0, shared_rate)) * modifiers[CalculationNode.ANOMALY_CRIT_DAMAGE]
-        crit_trace = (node_value(CalculationNode.ANOMALY_CRIT_REGION, crit_factor),) if shared_rate else ()
+        crit_trace = (
+            node_value(CalculationNode.ANOMALY_CRIT_RATE, shared_rate),
+            node_value(CalculationNode.ANOMALY_CRIT_DAMAGE, modifiers[CalculationNode.ANOMALY_CRIT_DAMAGE]),
+            node_value(CalculationNode.ANOMALY_CRIT_REGION, crit_factor),
+        ) if shared_rate else ()
         final = (
             base_damage
             * crit_factor

@@ -655,10 +655,6 @@ def compile_remielle(
                 filters=(
                     CharacterRoleFilter(CharacterRole.ANOMALY),
                     DamageTypeFilter(DamageType.ANOMALY),
-                    AnyFilter((
-                        DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY),
-                        DamageSubtypeFilter(DamageSubtype.LUMINANCE),
-                    )),
                 ),
             ),
         ),

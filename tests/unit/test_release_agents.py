@@ -493,6 +493,67 @@ def test_release_discs_full_build_and_stun_wearer_threshold():
     assert nodes(run(p))["sharpened.damage-region"] == pytest.approx(1.0)
 
 
+def test_turbulence_scorch_rule_preview_prism_def_ignore_and_no_derived_panel_errors():
+    p = request([1641, 1561, 1581], "disorder", cinema=0, weapon=True)
+    p["compile_configs"]["character:1581"]["cinema_level"] = 2
+    p["turbulence_mode"] = "full"
+    # Simulate initial UI state where Scorch and Prism are off, so their gated
+    # rules are not yet enabled in the request.
+    p["condition_values"]["condition:character:1641:scorch"] = False
+    p["condition_values"]["condition:remielle:enemy-prism-active"] = False
+    p["enabled_rule_item_ids"] = [
+        rid
+        for rid in p["enabled_rule_item_ids"]
+        if rid
+        not in {
+            "rule:character:1641:crit",
+            "rule:character:1641:scorch",
+            "rule:character:1641:extra",
+            "rule:character:1581:cinema2:team-anomaly-defense-ignore-on-prism",
+        }
+    ]
+    preview_data = calculate_payload(p, preview_rules=True)
+    assert "condition:character:1641:scorch" in preview_data["conditions"]
+    assert "condition:remielle:enemy-prism-active" in preview_data["conditions"]
+    assert "rule:character:1641:crit" in preview_data["rules"]
+    assert "rule:character:1641:scorch" in preview_data["rules"]
+    assert (
+        "rule:character:1581:cinema2:team-anomaly-defense-ignore-on-prism"
+        in preview_data["rules"]
+    )
+
+    p_active = request(
+        [1641, 1561, 1581],
+        "disorder",
+        cinema=2,
+        weapon=True,
+        active=["1641:scorch"],
+    )
+    p_active["condition_values"].update(
+        {
+            "condition:remielle:enemy-prism-active": True,
+            "condition:velina:broad-cyclone-dissipating": True,
+            "condition:velina:enemy-wind-weathered": True,
+        }
+    )
+    p_active["turbulence_mode"] = "full"
+    result = run(p_active)
+    assert result["totals"]["expected"]["complete"] is True
+    assert not [d for d in result.get("diagnostics", []) if d["blocking"]]
+    by_subtype = {
+        e.get("damage_subtype") or e["damage_type"]: i
+        for i, e in enumerate(result["events"])
+    }
+    turb_nodes = nodes(result, by_subtype["turbulence"])
+    discharge_nodes = nodes(result, by_subtype["discharge"])
+    direct_nodes = nodes(result, by_subtype["direct"])
+    assert turb_nodes["anomaly.attribute.crit-rate"] > 0.3
+    assert turb_nodes["anomaly.turbulence.crit-region"] > 1.0
+    assert turb_nodes["defense.damage-ignore"] == pytest.approx(0.15)
+    assert discharge_nodes["defense.damage-ignore"] == pytest.approx(0.15)
+    assert direct_nodes["defense.damage-ignore"] == pytest.approx(0.0)
+
+
 @pytest.mark.parametrize("move", ["1611020", "1611021"])
 @pytest.mark.parametrize("marked", [False, True])
 def test_claret_c6_destruction_inherits_during_bonuses_once(move, marked):

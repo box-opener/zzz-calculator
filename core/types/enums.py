@@ -94,6 +94,7 @@ class DamageTag(StrEnum):
     DASH_ATTACK = "dash-attack-damage"
     DODGE_COUNTER = "dodge-counter-damage"
     ASSIST = "assist-damage"
+    ASSIST_FOLLOW_UP = "assist-follow-up-damage"
     CHAIN_ATTACK = "chain-attack-damage"
     ULTIMATE = "ultimate-damage"
     FOLLOW_UP_ATTACK = "follow-up-attack-damage"

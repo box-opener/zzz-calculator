@@ -411,6 +411,8 @@ class AttributeAnomalyDamageCalculator:
             value=final_damage,
             breakdown=(
                 *base_breakdown,
+                _node(CalculationNode.ANOMALY_CRIT_RATE, crit_rate),
+                _node(CalculationNode.ANOMALY_CRIT_DAMAGE, crit_damage),
                 *anomaly_crit.breakdown,
                 *anomaly_bonus.breakdown,
                 *defense.breakdown,

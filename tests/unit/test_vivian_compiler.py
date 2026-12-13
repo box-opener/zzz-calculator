@@ -1052,7 +1052,8 @@ def test_c6_normal_ether_bonus_does_not_rewrite_teammate_history_or_mutation_lan
     trace = source["modes"]["expected"]["anomaly_effect_strength_trace"]
     assert trace["character_id"] == YIXUAN
     assert trace["normal_bonus"] == pytest.approx(0.0)
-    assert _node(mutation, "anomaly.discharge.damage-bonus-region")["value"] == pytest.approx(1.0)
+    assert _node(mutation, "anomaly.discharge.damage-bonus")["value"] == pytest.approx(0.0)
+    assert _node(mutation, "anomaly.attribute.damage-bonus-region")["value"] == pytest.approx(1.0)
     assert not any(
         item["effect_id"] == "effect:character:1331:cinema6:ether-normal-damage"
         for item in mutation["common_application_trace"]["applied_modifiers"]
