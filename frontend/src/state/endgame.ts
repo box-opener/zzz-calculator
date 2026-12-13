@@ -37,7 +37,7 @@ export function defaultSeason(rows:EndgameSeason[]):string {
 }
 export function parseSceneConfig(text:string):{selection:EndgameSelection;snapshot_sha256:string} {
   const value=JSON.parse(text);
-  if (value?.schema_version!=='zzz-scene-config-v1' || value?.source_version!=='3.2') throw new Error('场景文件版本不支持');
+  if (value?.schema_version!=='zzz-scene-config-v1' || !['3.2','3.4'].includes(value?.source_version)) throw new Error('场景文件版本不支持');
   const s=value.selection;
   if (!s || !['shiyu','boss'].includes(s.mode) || ['season_id','stage_id','room_id','target_id'].some(k=>typeof s[k]!=='string')
     || typeof value.snapshot_sha256!=='string' || !/^[a-f0-9]{64}$/.test(value.snapshot_sha256)) throw new Error('场景文件缺少合法的期数、目标或数据摘要');

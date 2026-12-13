@@ -45,7 +45,7 @@ _EX_SPECIAL = frozenset({DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 
 def _parameter(key: str, name: str, source_skill_id: str) -> NanokaDamageParameterSpec:

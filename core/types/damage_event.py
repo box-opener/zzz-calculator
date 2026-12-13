@@ -228,6 +228,26 @@ class DirectDamageEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class SharpenedDamageEvent:
+    """Vanguard hit. Sharp critical damage is independent of ordinary Crit DMG."""
+
+    metadata: DamageEventMetadata
+    base_settlement_data_source: CurrentDefenseValueSource
+    multiplier: DamageMultiplier
+    crit_rule: StandardCritRule
+    sharp_crit_damage: float
+    damage_type: Literal[DamageType.SHARPENED] = field(default=DamageType.SHARPENED, init=False)
+    damage_subtype: None = field(default=None, init=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.base_settlement_data_source, CurrentDefenseValueSource) or (
+            self.base_settlement_data_source.character_id != self.metadata.damage_dealer
+            or self.crit_rule.stat_owner != self.metadata.damage_dealer
+        ):
+            raise ValueError("sharpened damage requires the dealer's DEF and crit rate")
+
+
+@dataclass(frozen=True, slots=True)
 class SettledAnomalyDamageEvent:
     """An anomaly-labelled child whose base is an already settled value."""
 
@@ -392,9 +412,7 @@ class PolarDisorderDamageEvent:
     anomaly_proficiency_coefficient: float
     crit_rule: NoCritRule | Unresolved
     damage_type: Literal[DamageType.DISORDER] = field(default=DamageType.DISORDER, init=False)
-    damage_subtype: Literal[DamageSubtype.POLAR_DISORDER] = field(
-        default=DamageSubtype.POLAR_DISORDER, init=False
-    )
+    damage_subtype: Literal[DamageSubtype.POLAR_DISORDER, DamageSubtype.ARC] = DamageSubtype.POLAR_DISORDER
 
     def __post_init__(self) -> None:
         _validate_damage_record_source(
@@ -420,16 +438,6 @@ class PenetrationDamageEvent:
     damage_subtype: None = field(default=None, init=False)
 
 
-@dataclass(frozen=True, slots=True)
-class UnresolvedSharpExplosionDamageEvent:
-    metadata: DamageEventMetadata
-    unresolved: Unresolved
-    damage_type: Literal[DamageType.SHARP_EXPLOSION] = field(
-        default=DamageType.SHARP_EXPLOSION, init=False
-    )
-    damage_subtype: None = field(default=None, init=False)
-
-
 DamageEvent: TypeAlias = (
     DirectDamageEvent
     | SettledAnomalyDamageEvent
@@ -442,5 +450,5 @@ DamageEvent: TypeAlias = (
     | DisorderDamageEvent
     | PolarDisorderDamageEvent
     | PenetrationDamageEvent
-    | UnresolvedSharpExplosionDamageEvent
+    | SharpenedDamageEvent
 )

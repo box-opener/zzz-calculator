@@ -121,8 +121,9 @@ class AnomalyRecord:
     contributions: tuple[AnomalyContribution, ...] = ()
     anomaly_effect_strength_trace: AnomalyEffectStrengthTrace | None = None
     # Penetration is captured with the historical effect-strength source for
-    # Luminance settlement.  Legacy/explicit records may omit these values;
-    # consumers must report missing data rather than substitute a live panel.
+    # historical anomaly settlement (Luminance, Turbulence, Disorder, and
+    # Discharge).  Legacy/explicit records may omit these values; consumers
+    # must report missing data rather than substitute a live panel.
     penetration_rate: Resolvable[Ratio] | None = None
     penetration_flat: Resolvable[float] | None = None
 

@@ -452,11 +452,18 @@ def test_catalog_uses_production_ids_and_assets() -> None:
         "character:1021",
         "character:1031",
         "character:1041",
-            "character:1051",
-            "character:1581",
-            "character:1591",
-            "character:1561",
-            "character:1311",
+        "character:1051",
+        "character:1581",
+        "character:1601",
+        "character:1611",
+        "character:1621",
+        "character:1631",
+        "character:1641",
+        "character:1651",
+        "character:1661",
+        "character:1591",
+        "character:1561",
+        "character:1311",
         "character:1431",
         "character:1401",
         "character:1411",
@@ -1336,16 +1343,16 @@ def test_anby_signature_equipment_build_uses_demara_battery_and_r5_panel_values(
         item for item in result["resolved_character_snapshots"]
         if item["character_id"] == "character:1011"
     )
-    assert anby["stats"]["hp"] == pytest.approx(7500.7134)
-    assert anby["stats"]["attack"] == pytest.approx(1282.957)
-    assert anby["stats"]["defense"] == pytest.approx(612.6038)
-    assert anby["stats"]["impact"] == pytest.approx(156.4)
+    assert anby["stats"]["hp"] == 7500
+    assert anby["stats"]["attack"] == pytest.approx(1282)
+    assert anby["stats"]["defense"] == 612
+    assert anby["stats"]["impact"] == 156
     assert anby["stats"]["energy_regen"] == pytest.approx(1.2)
     event = result["events"][0]
     assert _breakdown_value(event, "damage.skill-multiplier") == pytest.approx(13.78)
-    assert _breakdown_value(event, "damage.base-value") == pytest.approx(17679.14746)
+    assert _breakdown_value(event, "damage.base-value") == pytest.approx(1282 * 13.78)
     assert _breakdown_value(event, "damage.normal-bonus-region") == pytest.approx(1.24)
-    assert event["modes"]["expected"]["value"] == pytest.approx(7956.0026572)
+    assert event["modes"]["expected"]["value"] == pytest.approx(7950.06801204592)
     assert result["totals"]["expected"]["complete"] is True
 
 
@@ -1575,8 +1582,13 @@ def test_wengine_catalog_exposes_the_reviewed_wengine_validation_set() -> None:
         "wengine:14157",
         "wengine:14158",
         "wengine:14159",
+        "wengine:14160",
         "wengine:14161",
         "wengine:14162",
+        "wengine:14163",
+        "wengine:14164",
+        "wengine:14165",
+        "wengine:14166",
     }
     assert {item["specialty"] for item in catalog} == {
         "attack",
@@ -1612,15 +1624,15 @@ def test_wengine_catalog_exposes_the_reviewed_wengine_validation_set() -> None:
     }
 
 
-def test_drive_disc_catalog_and_editor_cover_the_frozen_thirty_sets() -> None:
+def test_drive_disc_catalog_and_editor_cover_the_frozen_sets() -> None:
     catalog_response = client.get("/api/v1/drive-discs")
     assert catalog_response.status_code == 200
     catalog = catalog_response.json()
-    assert len(catalog) == 30
+    assert len(catalog) == 32
     assert {item["set_id"] for item in catalog} >= {
         "drive-disc:31000",
         "drive-disc:34100",
-        "drive-disc:34200",
+        "drive-disc:34200", "drive-disc:34300", "drive-disc:34400",
     }
     assert all(
         item["two_piece_disposition"]
@@ -1860,7 +1872,7 @@ def test_equipment_calculation_uses_reviewed_character_base_stats_when_omitted()
     response = client.post("/api/v1/moves/calculate", json=payload)
     assert response.status_code == 200, response.text
     stats = response.json()["resolved_character_snapshots"][0]["stats"]
-    assert stats["attack"] == pytest.approx(1681.2102)
+    assert stats["attack"] == pytest.approx(1681)
     assert stats["crit_rate"] == pytest.approx(0.194)
     assert stats["crit_damage"] == pytest.approx(0.98)
 
@@ -3487,18 +3499,18 @@ def test_reverb_mark_ii_mixed_refinements_select_max_for_each_team_stat_path() -
 def test_treasure_chest_team_unique_uses_max_while_each_wearer_keeps_self_energy() -> None:
     owners = (
         ("character:1311", "wengine:13103", 1, "ether"),
-        ("character:1411", "wengine:13103", 5, "physical"),
+        ("character:1031", "wengine:13103", 5, "ether"),
     )
     payload = _with_supporting_wengine(_valid_calculation_payload(), list(owners))
     payload["enabled_rule_item_ids"] = [
         "rule:wengine:13103:owner:1311:all-damage-buff",
         "rule:wengine:13103:owner:1311:energy-regen-flat",
-        "rule:wengine:13103:owner:1411:all-damage-buff",
-        "rule:wengine:13103:owner:1411:energy-regen-flat",
+        "rule:wengine:13103:owner:1031:all-damage-buff",
+        "rule:wengine:13103:owner:1031:energy-regen-flat",
     ]
     payload["condition_values"] = {
         "condition:wengine:13103:owner:1311:ether-triggered-buff-active": True,
-        "condition:wengine:13103:owner:1411:ether-triggered-buff-active": True,
+        "condition:wengine:13103:owner:1031:ether-triggered-buff-active": True,
     }
     baseline_payload = deepcopy(payload)
     baseline_payload["enabled_rule_item_ids"] = []
@@ -3520,8 +3532,8 @@ def test_treasure_chest_team_unique_uses_max_while_each_wearer_keeps_self_energy
     assert after["character:1311"]["energy_regen"] == pytest.approx(
         before["character:1311"]["energy_regen"] + 0.5
     )
-    assert after["character:1411"]["energy_regen"] == pytest.approx(
-        before["character:1411"]["energy_regen"] + 0.8
+    assert after["character:1031"]["energy_regen"] == pytest.approx(
+        before["character:1031"]["energy_regen"] + 0.8
     )
     event = result["events"][0]
     team_bonus = [
@@ -4404,7 +4416,7 @@ def test_radio_wave_walk_current_stacks_add_penetration_force_only() -> None:
     assert response.status_code == 200, response.text
     event = response.json()["events"][0]
     assert _breakdown_value(event, "penetration.force-bonus") == pytest.approx(384.0)
-    assert _breakdown_value(event, "penetration.force") == pytest.approx(2112.2)
+    assert _breakdown_value(event, "penetration.force") == pytest.approx(2112.0)
 
 
 def test_strong_enough_attack_buffs_are_two_independent_current_states() -> None:
@@ -5474,24 +5486,20 @@ def test_roaring_ride_random_effect_states_are_independent_and_use_anomaly_profi
 
 def test_box_cutter_followup_state_applies_physical_damage_and_daze_without_current_followup_filter() -> None:
     payload = _single_wengine_payload(
-        "character:1251",
-        "move-entry:character:1251:dash-entry",
+        "character:1351",
+        "move-entry:pulchra:1351:dash-attack",
         "wengine:13135",
         5,
-        element="electric",
+        element="physical",
     )
-    payload["character_builds"]["character:1251"]["base_stats"][
+    payload["character_builds"]["character:1351"]["base_stats"][
         "element_damage_bonus"
     ]["physical"] = 0.0
-    payload["character_builds"]["character:1251"]["base_stats"][
-        "element_damage_bonus"
-    ]["electric"] = 0.0
     payload["enemy"]["damage_resistance"]["physical"] = 0.2
-    payload["enemy"]["damage_resistance"]["electric"] = 0.2
-    rule = "rule:wengine:13135:owner:1251:follow-up-attack-damage-daze"
+    rule = "rule:wengine:13135:owner:1351:follow-up-attack-damage-daze"
     payload["enabled_rule_item_ids"] = [rule]
     payload["condition_values"] = {
-        "condition:wengine:13135:owner:1251:follow-up-attack-buffs-active": True
+        "condition:wengine:13135:owner:1351:follow-up-attack-buffs-active": True
     }
     result = client.post("/api/v1/moves/calculate", json=payload)
     assert result.status_code == 200, result.text

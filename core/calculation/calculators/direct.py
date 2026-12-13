@@ -16,6 +16,7 @@ from core.types import (
     CharacterId,
     CharacterSnapshot,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     EffectOperation,
     FixedMultiplier,
     Modifier,
@@ -50,6 +51,10 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = frozenset(
     {
+        CalculationNode.EMBER_RATE,
+        CalculationNode.EMBER_BONUS,
+        CalculationNode.SHARP_CRIT_DAMAGE,
+        CalculationNode.SHARP_DAMAGE_BONUS,
         CalculationNode.DAMAGE_NORMAL_BONUS,
         CalculationNode.DAMAGE_SPECIAL_INDEPENDENT_REGION,
         CalculationNode.ENEMY_DEFENSE_INCREASE,
@@ -160,7 +165,7 @@ class DirectDamageCalculator:
 
     def calculate(self, context: CalculationContext) -> CalculationResult:
         event = context.event
-        if not isinstance(event, DirectDamageEvent):
+        if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent)):
             raise InvalidCalculationContextError(
                 "DirectDamageCalculator only accepts DirectDamageEvent"
             )
@@ -311,7 +316,9 @@ class DirectDamageCalculator:
                 base_source_breakdown = ()
             else:
                 force = calculate_penetration_force(
-                    PenetrationForceInput(
+                    PenetrationForceInput.for_source(
+                        base_source.character_id,
+                        context.initial_character_snapshots,
                         current_attack=current_attack,
                         current_max_hp=current_max_hp,
                         additional_force=additional_force,
@@ -354,7 +361,8 @@ class DirectDamageCalculator:
             if crit_source is not None
             else None
         )
-        crit_damage = (
+        sharpened = isinstance(event, SharpenedDamageEvent)
+        crit_damage = event.sharp_crit_damage if sharpened else (
             _resolved_number(crit_source.settlement_stats.crit_damage, unresolved)
             if crit_source is not None
             else None
@@ -424,9 +432,25 @@ class DirectDamageCalculator:
         assert base_resistance is not None
 
         base_damage = base_value * skill_multiplier
-        crit = calculate_crit_region(
-            CritRegionInput(crit_rate=crit_rate, crit_damage=crit_damage)
-        )
+        sharp_region = 1.0
+        if sharpened:
+            # Only the rate above 100% rolls again. Each successful roll
+            # multiplies damage, and no third roll is possible.
+            sharp_cd = crit_damage + modifiers[CalculationNode.SHARP_CRIT_DAMAGE]
+            first = min(1.0, max(0.0, crit_rate))
+            second = min(1.0, max(0.0, crit_rate - 1.0))
+            factor = (1 + first * sharp_cd) * (1 + second * sharp_cd)
+            sharp_region += modifiers[CalculationNode.SHARP_DAMAGE_BONUS]
+            crit = CalculationResult(value=factor, breakdown=(
+                _node(CalculationNode.CHARACTER_CURRENT_CRIT_RATE, crit_rate),
+                _node(CalculationNode.SHARP_CRIT_DAMAGE, sharp_cd),
+                _node(CalculationNode.SHARP_CRIT_REGION, factor),
+                _node(CalculationNode.SHARP_DAMAGE_REGION, sharp_region),
+            ))
+        else:
+            crit = calculate_crit_region(
+                CritRegionInput(crit_rate=crit_rate, crit_damage=crit_damage)
+            )
         normal_bonus = calculate_normal_damage_bonus_region(
             NormalDamageBonusRegionInput(
                 element_damage_bonus=element_damage_bonus,
@@ -494,6 +518,7 @@ class DirectDamageCalculator:
         final_damage = (
             base_damage
             * crit.value
+            * sharp_region
             * normal_bonus.value
             * special_independent.value
             * defense.value
@@ -501,6 +526,15 @@ class DirectDamageCalculator:
             * vulnerability.value
         )
         assert final_damage is not None
+        ember_breakdown = ()
+        if sharpened and modifiers[CalculationNode.EMBER_RATE]:
+            rate = modifiers[CalculationNode.EMBER_RATE]
+            bonus = modifiers[CalculationNode.EMBER_BONUS]
+            ember_breakdown = (
+                _node(CalculationNode.EMBER_RATE, rate),
+                _node(CalculationNode.EMBER_BONUS, bonus),
+                _node(CalculationNode.EMBER_GAIN, final_damage * rate * (1.0 + bonus)),
+            )
         base_breakdown = (
             *base_source_breakdown,
             _node(CalculationNode.DAMAGE_SKILL_MULTIPLIER, skill_multiplier),
@@ -516,6 +550,7 @@ class DirectDamageCalculator:
                 *defense.breakdown,
                 *resistance.breakdown,
                 *vulnerability.breakdown,
+                *ember_breakdown,
             ),
             unresolved=(
                 *crit.unresolved,

@@ -32,6 +32,7 @@ type LegacyTeamState = {
 };
 
 export type TeamAction =
+  | { type: "set-roster"; ids: string[] }
   | { type: "add-character" | "add"; characterId: string }
   | { type: "replace-character" | "replace"; slotIndex?: number; slot?: number; index?: number; characterId: string }
   | { type: "swap-slots"; firstSlot: number; secondSlot: number }
@@ -109,6 +110,7 @@ function slotFromAction(action: Extract<TeamAction, { type: "replace-character" 
 function reduceTeamState(state: TeamState, action: TeamAction): TeamState {
   const ids = state.teamCharacterIds;
   switch (action.type) {
+    case "set-roster": return createTeamState(action.ids, state.currentOperatorId);
     case "add-character":
     case "add": {
       if (!action.characterId || ids.includes(action.characterId) || ids.length >= 3) return state;

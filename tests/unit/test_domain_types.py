@@ -64,7 +64,7 @@ from core.types import (
     TurbulenceDamageEvent,
     Unresolved,
     UnresolvedReason,
-    UnresolvedSharpExplosionDamageEvent,
+    SharpenedDamageEvent,
 )
 
 
@@ -433,25 +433,20 @@ def test_battle_state_keeps_current_hp_position_and_operation_state_separate() -
     assert combat.operation_state is OperationState.OPERATED
 
 
-def test_unimplemented_sharp_explosion_is_explicitly_unresolved() -> None:
-    unresolved = Unresolved(
-        reason=UnresolvedReason.NOT_IMPLEMENTED_IN_SPEC,
-        notes="spec-v1 states that sharp explosion is not implemented",
+def test_sharpened_damage_requires_dealer_defense() -> None:
+    from core.types import CurrentDefenseValueSource
+    owner = CharacterId("character:1611")
+    metadata = DamageEventMetadata(
+        event_id=DamageEventId("damage:sharpened"), battle_state_id=BattleStateId("battle:1"),
+        damage_dealer=owner, target_enemy=EnemyId("enemy:1"), element=Element.ELECTRIC,
+        created_at=0.0,
     )
-    event = UnresolvedSharpExplosionDamageEvent(
-        metadata=DamageEventMetadata(
-            event_id=DamageEventId("damage:sharp-explosion"),
-            battle_state_id=BattleStateId("battle:1"),
-            damage_dealer=CharacterId("character:1"),
-            target_enemy=EnemyId("enemy:1"),
-            element=Element.PHYSICAL,
-            created_at=0.0,
-        ),
-        unresolved=unresolved,
-    )
-
-    assert event.damage_type is DamageType.SHARP_EXPLOSION
-    assert event.unresolved is unresolved
+    event = SharpenedDamageEvent(metadata, CurrentDefenseValueSource(owner),
+                                 FixedMultiplier(Resolved(1.0)), StandardCritRule(owner), 1.5)
+    assert event.damage_type is DamageType.SHARPENED
+    with pytest.raises(ValueError):
+        SharpenedDamageEvent(metadata, CurrentDefenseValueSource(CharacterId("other")),
+                             event.multiplier, event.crit_rule, 1.5)
 
 
 def test_type_layer_does_not_import_calculation_layer() -> None:

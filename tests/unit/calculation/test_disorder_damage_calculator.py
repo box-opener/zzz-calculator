@@ -100,6 +100,8 @@ def _record(
     anomaly_triggerer: CharacterId | None = None,
     contributors: tuple[CharacterId, ...] | None = None,
     effect_strength: float | Unresolved = 10000.0,
+    penetration_rate: float | Unresolved | None = 0.0,
+    penetration_flat: float | Unresolved | None = 0.0,
 ) -> AnomalyRecord:
     triggerer = anomaly_triggerer or CharacterId("character:old-triggerer")
     participant_ids = contributors or (
@@ -136,6 +138,8 @@ def _record(
         triggered_at=1.0,
         duration=Resolved(10.0),
         contributions=contributions_detail,
+        penetration_rate=None if penetration_rate is None else _value(penetration_rate),
+        penetration_flat=None if penetration_flat is None else _value(penetration_flat),
     )
 
 
@@ -389,15 +393,19 @@ def test_variant_element_reads_original_element_resistance() -> None:
 
 
 def test_calculator_routes_defense_resistance_and_reduction_modifiers() -> None:
-    record = _record(effect_strength=1000.0)
+    record = _record(
+        effect_strength=1000.0,
+        penetration_rate=0.1,
+        penetration_flat=20.0,
+    )
     event = _event(record, multiplier=FixedMultiplier(Resolved(1.0)))
     context = _context(
         event,
         snapshots=(
             _snapshot(
                 event.metadata.damage_dealer,
-                penetration_rate=0.1,
-                penetration_flat=20.0,
+                penetration_rate=0.9,
+                penetration_flat=900.0,
             ),
         ),
         records=(record,),
@@ -418,12 +426,30 @@ def test_calculator_routes_defense_resistance_and_reduction_modifiers() -> None:
     breakdown = _breakdown(result)
     defense_region = 794.0 / (630.0 + 794.0)
 
+    assert breakdown[CalculationNode.ANOMALY_RECORD_PENETRATION_RATE] == pytest.approx(0.1)
+    assert breakdown[CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT] == pytest.approx(20.0)
     assert breakdown[CalculationNode.ENEMY_CURRENT_EFFECTIVE_DEFENSE] == pytest.approx(
         630.0
     )
     assert breakdown[CalculationNode.DAMAGE_RESISTANCE_REGION] == pytest.approx(0.95)
     assert breakdown[CalculationNode.DAMAGE_REDUCTION_REGION] == pytest.approx(0.8)
     assert result.value == pytest.approx(1000.0 * defense_region * 0.95 * 0.8)
+
+
+def test_disorder_requires_historical_penetration_snapshot() -> None:
+    record = _record(penetration_rate=None, penetration_flat=None)
+    event = _event(record)
+    result = DisorderDamageCalculator().calculate(
+        _context(
+            event,
+            snapshots=(_snapshot(event.metadata.damage_dealer),),
+            records=(record,),
+        )
+    )
+
+    assert result.value is None
+    assert any("captured penetration rate" in item.notes for item in result.unresolved)
+    assert any("captured penetration flat" in item.notes for item in result.unresolved)
 
 
 def test_missing_duplicate_and_mismatched_records_are_context_errors() -> None:
@@ -813,3 +839,55 @@ def test_wind_polar_disorder_uses_base_multiplier_without_a_duration() -> None:
     assert breakdown[CalculationNode.DISORDER_TIME_COMPENSATION_MULTIPLIER] == pytest.approx(0.0)
     assert breakdown[CalculationNode.DAMAGE_BASE_VALUE] == pytest.approx(1600 * 4.5 * 0.15 + 32 * 200)
     assert result.unresolved == ()
+
+
+def test_polar_disorder_uses_historical_record_penetration_not_triggerer_panel() -> None:
+    source_id = CharacterId("character:source")
+    source = _record(
+        record_id="anomaly:polar-pen-source",
+        element=Element.ELECTRIC,
+        anomaly_triggerer=source_id,
+        contributors=(source_id,),
+        effect_strength=1000.0,
+        penetration_rate=0.1,
+        penetration_flat=20.0,
+    )
+    yanagi = CharacterId("character:yanagi")
+    event = PolarDisorderDamageEvent(
+        metadata=DamageEventMetadata(
+            event_id=DamageEventId("damage:polar-pen"),
+            battle_state_id=BattleStateId("battle:1"),
+            damage_dealer=yanagi,
+            target_enemy=source.target_enemy,
+            element=Element.ELECTRIC,
+            created_at=2.0,
+        ),
+        disorder_triggerer=yanagi,
+        source_anomaly_character_id=source_id,
+        base_settlement_data_source=AnomalyRecordValueSource(source.record_id),
+        history_record_source=source.record_id,
+        polarity_multiplier=0.15,
+        anomaly_proficiency_coefficient=0.0,
+        crit_rule=NoCritRule(),
+    )
+    snapshot = _snapshot(
+        yanagi,
+        penetration_rate=0.9,
+        penetration_flat=900.0,
+    )
+    context = _context(
+        event,  # type: ignore[arg-type]
+        snapshots=(snapshot,),
+        records=(source,),
+        target=_target(element=Element.ELECTRIC, resistance=0.0, initial_defense=1000.0),
+    )
+
+    result = PolarDisorderDamageCalculator().calculate(context)
+    values = _breakdown(result)
+    # Effective defense = 1000 * (1 - 0.1) - 20 = 880
+    assert values[CalculationNode.ANOMALY_RECORD_PENETRATION_RATE] == pytest.approx(0.1)
+    assert values[CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT] == pytest.approx(20.0)
+    assert values[CalculationNode.ENEMY_CURRENT_EFFECTIVE_DEFENSE] == pytest.approx(880.0)
+    assert result.value == pytest.approx(
+        (1000.0 * 17.0 * 0.15) * (794.0 / (880.0 + 794.0))
+    )

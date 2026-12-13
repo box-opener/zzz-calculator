@@ -4,7 +4,7 @@ This is a resumable queue, not a game-semantics source. Ordering is the insertio
 `https://static.nanoka.cc/zzz/3.2/weapon.json` on 2026-10-02. The engine detail records use the already verified live-3.2 route
 `https://static.nanoka.cc/zzz/3.2/zh/weapon/{id}.json`.
 
-The index contains 100 entries. The current loader and reviewed mapping cover all 100 matching IDs, with no raw-only or reviewed-mapping-only IDs. The original 15 fixtures remain unchanged and retain their legacy source metadata. The other 85 engines keep complete live detail payloads and separate source-index URLs. The adapter closes the reviewed W-Engine slice at level 60 and includes Refinement 1–5 values. Non-60 build levels remain an explicit missing-data diagnostic, not a range silently approximated from level-60 values.
+The historical 3.2 index contains 100 entries. The [3.4 agent update](release-3.4-agents.md) adds five signatures for a total of 105 engines. The current loader and reviewed mapping cover all 100 matching IDs, with no raw-only or reviewed-mapping-only IDs. The original 15 fixtures remain unchanged and retain their legacy source metadata. The other 85 engines keep complete live detail payloads and separate source-index URLs. The adapter closes the reviewed W-Engine slice at level 60 and includes Refinement 1–5 values. Non-60 build levels remain an explicit missing-data diagnostic, not a range silently approximated from level-60 values.
 
 The rows marked “已实现” have a raw fixture, reviewed mapping, and compiler branch. Refinement values are selected from their own raw refinement text. Rows marked “部分实现” preserve known Build/Rule behavior and identify capability-ineligible branches, unmodeled timing/history, or result types outside the current damage-request contract.
 
@@ -25,7 +25,7 @@ The rows marked “已实现” have a raw fixture, reviewed mapping, and compil
 | 013 | `12013` | 「恒等式」-本格 | B | 防护 | 已实现（raw + DEF%Build + 受击后SELF防御panel + R1–R5） |
 | 014 | `12014` | 「恒等式」-变格 | B | 防护 | 部分实现（raw + DEF%Build；敌人对玩家伤害结果缺口诊断） |
 | 015 | `12015` | 「灰烬」-钴蓝 | B | 命破 | 已实现（raw + HP%Build + 接战后SELF攻击panel + R1–R5） |
-| 016 | `12016` | 「月相」-弦 | B | 锋御 | 部分实现（raw + 白DEF/DEF%Build + 普攻条件增伤编译；无已注册Vanguard角色） |
+| 016 | `12016` | 「月相」-弦 | B | 锋御 | 部分实现（raw + 白DEF/DEF%Build + 普攻条件增伤编译；已可用于锋御角色） |
 | 017 | `13001` | 街头巨星 | A | 强攻 | 已实现（raw + ATK%Build + ULT当前充能0–3增伤 + R1–R5） |
 | 018 | `13002` | 时光切片 | A | 支援 | 部分实现（raw + 穿透率Build；喧响/能量资源结果缺口诊断） |
 | 019 | `13003` | 雨林饕客 | A | 异常 | 已实现（raw + AP白值成长 + 当前攻击层数0–10 panel + R1–R5） |
@@ -42,11 +42,11 @@ The rows marked “已实现” have a raw fixture, reviewed mapping, and compil
 | 030 | `13014` | 电波漫步 | A | 命破 | 已实现（raw + HP% Build + 贯穿力当前层数0–3 + R1–R5） |
 | 031 | `13015` | 强音热望 | A | 强攻 | 已实现（raw + 暴击率Build + EX/连携攻击增益与异常目标额外当前状态 + R1–R5） |
 | 032 | `13016` | 光影刻刀 | A | 防护 | 部分实现（raw + Impact Build + 结果类型源Rule；受伤/秽息无结果诊断） |
-| 033 | `13017` | 喵运当头 | A | 锋御 | 部分实现（raw + 白DEF/DEF%Build + EX后当前防御增益；无已注册Vanguard角色） |
+| 033 | `13017` | 喵运当头 | A | 锋御 | 部分实现（raw + 白DEF/DEF%Build + EX后当前防御增益；已可用于锋御角色） |
 | 034 | `13018` | 咚哒回声 | A | 异常 | 部分实现（raw + AP75 Build + 异常目标伤害；乱流后能量结果诊断） |
 | 035 | `13019` | 青漪灵鼎 | A | 命破 | 部分实现（raw + HP%Build + 当前叠层伤害/满层暴击率；层数时间轴非阻断诊断） |
 | 036 | `13020` | 炎炙沸釜 | A | 击破 | 部分实现（raw + Impact Build + 支援突击状态Daze/普通增伤；Daze结果非阻断诊断） |
-| 037 | `13021` | 血髓秘匣 | A | 锋御 | 部分实现（raw + 白DEF/暴击率Build + 当前暴击率超100%增伤；无已注册Vanguard角色） |
+| 037 | `13021` | 血髓秘匣 | A | 锋御 | 部分实现（raw + 白DEF/暴击率Build + 当前暴击率超100%增伤；已可用于锋御角色） |
 | 038 | `13101` | 德玛拉电池Ⅱ型 | A | 击破 | 部分实现（raw + Impact Build + 电伤 + 能量效率当前态源Rule；资源结果诊断） |
 | 039 | `13103` | 聚宝箱 | A | 支援 | 已实现（raw + reviewed + level-60 Build/Rule） |
 | 040 | `13106` | 家政员 | A | 强攻 | 已实现（raw + ATK%Build + 非当前操作角色的后场能量自动回复/当前物理层0–15 + R1–R5） |
@@ -108,10 +108,15 @@ The rows marked “已实现” have a raw fixture, reviewed mapping, and compil
 | 096 | `14157` | 首席跟班 | S | 击破 | 部分实现（raw + 冲击力/暴击率/抗性与后场回复 + Fire EX触发TEAM层；Daze结果无输出；诺姆具有已审Fire EX能力） |
 | 097 | `14158` | 空羽复归之诗 | S | 异常 | 部分实现（raw + 常驻异常精通 + 异化反应当前态下TEAM伤害和自身属性异常伤害；不增加紊乱伤害） |
 | 098 | `14159` | 骁骑礼赞 | S | 强攻 | 已实现（raw + 暴伤当前层 + 满层冰抗性无视 + R1–R5） |
-| 099 | `14161` | 猩红渴望 | S | 锋御 | 部分实现（typed DEF白值/DEF%Build + Crit Rate/电伤；Vanguard无角色注册，Sharp结果无结算节点） |
-| 100 | `14162` | 绯月银棺 | S | 击破 | 部分实现（raw + 暴击率/风抗性无视 + TEAM_OTHER当前增益；Daze结果无输出且当前击破角色无风EX） |
+| 099 | `14161` | 猩红渴望 | S | 锋御 | 部分实现（typed DEF白值/DEF%Build + Crit Rate/电伤；电属性锐化独立增伤） |
+| 100 | `14162` | 绯月银棺 | S | 击破 | 部分实现（raw + 暴击率/风抗性无视 + TEAM_OTHER当前增益；Daze结果无输出，洛克茜可触发风属性强化特殊技增益） |
+| 101 | `14160` | 蜃炎梦火 | S | 锋御 | 白防御、防御百分比、暴击率、火伤和火属性锐化增伤 |
+| 102 | `14163` | 禁罪囚笼 | S | 强攻 | 暴击率、普攻后的攻击力与风抗无视 |
+| 103 | `14164` | 涅槃初翎 | S | 异常 | 异常掌控、异常精通与异常暴击后的火伤 |
+| 104 | `14165` | 蛛蜕遗歌 | S | 异常 | 电属性强化特殊技叠层、满层增伤与紊乱增伤 |
+| 105 | `14166` | 星韵流彩 | S | 防护 | 护盾触发锐暴与追加攻击全队增伤，护盾量不输出 |
 
-The first seven W-Engine batches cover the pending catalog entries through `14139`; the final 15 rows were completed together. Previously supported IDs such as `12006`, `13103`, `14102`, `14104`, `14119`–`14121`, `14124`, `14131`, and `14136` remain included in the 100-entry catalog but were not rebuilt. The typed Vanguard entries `12016`, `13017`, `13021`, and `14161` have no registered character path.
+The first seven W-Engine batches cover the pending catalog entries through `14139`; the final 15 rows were completed together. Previously supported IDs such as `12006`, `13103`, `14102`, `14104`, `14119`–`14121`, `14124`, `14131`, and `14136` remain included in the 100-entry catalog but were not rebuilt. The typed Vanguard entries `12016`, `13017`, `13021`, and `14161` now support both registered Vanguard owners.
 
 The sixth batch uses the exact remaining Nanoka index entries `14003`, `14105`, `14107`, `14109`, `14110`, `14114`, `14116`, `14117`, `14118`, and `14122`; index rows 054–055 and 064–066 were already implemented and were skipped. All ten raw fixtures retain the full live-3.2 detail record and separate index URL. Their fixed level-60 advanced stats and R1–R5 values use each refinement's own source text.
 
@@ -178,7 +183,7 @@ The user confirmed that `14151`'s “team unique” phrase scopes the TEAM damag
 
 `14151` includes the exact sentence `拥有2层效果时，装备者的异常精通额外提升96点，该效果全队唯一`. The user confirmed that uniqueness applies to the TEAM damage stack, while full-stack owner AP remains a SELF panel bonus for each wearer.
 
-`14161` is retained as white Defense plus Defense-percent Build data, not Attack. It has no registered Vanguard owner. Its Electric Sharp damage bonus remains a typed source rule with a non-blocking limitation because the current request has no Sharp result lane; no Anomaly or Direct event is fabricated. `14162` retains the current TEAM_OTHER damage buff and excludes the holder. Its Daze modifier is typed with a non-blocking result limitation, and the currently registered Stun owners cannot produce Wind EX Special.
+14161 的白值为防御力，电伤与电属性锐化增伤分别结算。14162 的全队其他角色增伤排除装备者，失衡值不进入伤害结果。
 
 ## B6 confirmed stack defaults (non-authoritative)
 

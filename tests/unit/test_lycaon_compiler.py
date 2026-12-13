@@ -456,8 +456,8 @@ def test_lycaon_signature_14114_build_and_basic_only_stack_scope() -> None:
         )
     )
     lycaon = basic["resolved_character_snapshots"][0]
-    assert lycaon["stats"]["attack"] == pytest.approx(1412.5933)
-    assert lycaon["stats"]["impact"] == pytest.approx(161.66)
+    assert lycaon["stats"]["attack"] == pytest.approx(1412)
+    assert lycaon["stats"]["impact"] == pytest.approx(161.0)
     assert _node(basic["events"][0], "damage.normal-bonus") == pytest.approx(0.30)
 
     ex_special = _calculate(

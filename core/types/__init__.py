@@ -115,7 +115,7 @@ from .damage_event import (
     RecordedAnomalyCritRule,
     StandardCritRule,
     TurbulenceDamageEvent,
-    UnresolvedSharpExplosionDamageEvent,
+    SharpenedDamageEvent,
 )
 from .luminance_source import (
     LuminanceSourceChoice,

@@ -413,7 +413,7 @@ def test_support_followup_uses_only_the_two_explicit_mutually_exclusive_curves()
     assert str(continuous.template.skill_group.value) == "assist"
     assert {item.value for item in continuous.template.damage_tags} == {
         "assist-damage",
-        "follow-up-attack-damage",
+        "assist-follow-up-damage",
     }
     assert continuous.template.element is Element.FIRE
     assert continuous.template.damage_type is DamageType.PENETRATION
@@ -514,7 +514,7 @@ def test_user_selected_state_and_cinema_parameters_do_not_guess_combat_history()
     c1_any_filter = next(item for item in c1_effect.rule.filters if isinstance(item, AnyFilter))
     assert {item.damage_tag for item in c1_any_filter.filters if isinstance(item, DamageTagFilter)} == {
         DamageTag.BASIC_ATTACK,
-        DamageTag.FOLLOW_UP_ATTACK,
+        DamageTag.ASSIST_FOLLOW_UP,
     }
     assert c1_rule.original_text == raw.mindscapes[0].description
 

@@ -175,6 +175,7 @@ def _modifier(
     value,
     *,
     target: EffectTarget,
+    recipient=None,
     condition=None,
     filters=(),
 ) -> ModifierEffect:
@@ -184,6 +185,7 @@ def _modifier(
             source=source,
             owner=KOLEDA_ID,
             target=target,
+            recipient_character_id=recipient,
             snapshot_rule=SnapshotRule.SETTLEMENT,
             condition=condition,
             filters=tuple(filters),
@@ -450,6 +452,7 @@ def _source_potential_level(raw: NanokaRawRecord, level: int):
 def compile_koleda(
     config: KoledaCompileConfig,
     raw_record: NanokaRawRecord,
+    *, non_vanguard_recipients=None,
 ) -> CharacterCalculationDefinition:
     _validate_raw_record(raw_record, config)
     mapping = reviewed_mapping(
@@ -773,11 +776,23 @@ def compile_koleda(
             r"非\[锋御\]代理人暴击伤害提升(?P<value>[\d.]+)%",
             f"Koleda Potential {config.potential_level} non-Vanguard team Crit Damage",
         ) / 100.0
-        vanguard_note = _diagnostic(
-            f"potential{config.potential_level}-vanguard-rupture-output",
-            "Koleda's source also names a [锋御] agent's 锐暴 damage branch. [锋御] role rules are not present in the current calculator, so that separate branch is preserved as source-only; the current registered non-[锋御] Crit Damage branch is applied.",
+        sharp_damage = _number(
             potential_detail.description,
-        )
+            r"代理人锐暴伤害提升(?P<value>[\d.]+)%",
+            "Koleda Vanguard sharp crit",
+        ) / 100.0
+        rules.append(_rule(
+            f"potential{config.potential_level}:vanguard-sharp-crit",
+            potential_source,
+            f"潜能{config.potential_level}：锋御角色锐暴伤害+{sharp_damage * 100:g}%",
+            potential_detail.description,
+            RuleEligibility.ELIGIBLE,
+            effects=(_modifier(
+                f"potential{config.potential_level}:vanguard-sharp-crit", potential_source,
+                CalculationNode.SHARP_CRIT_DAMAGE, Resolved(sharp_damage),
+                target=EffectTarget.TEAM, filters=(DamageTypeFilter(DamageType.SHARPENED),),
+            ),),
+        ))
         rules.append(
             _rule(
                 f"potential{config.potential_level}:non-vanguard-team-crit-damage",
@@ -785,16 +800,17 @@ def compile_koleda(
                 f"潜能{config.potential_level}：当前队伍非锋御角色暴击伤害+{non_vanguard_crit_damage * 100:g}%",
                 potential_detail.description,
                 RuleEligibility.ELIGIBLE,
-                effects=(
+                effects=tuple(
                     _modifier(
-                        f"potential{config.potential_level}:non-vanguard-team-crit-damage",
+                        f"potential{config.potential_level}:non-vanguard-team-crit-damage:{recipient}",
                         potential_source,
                         CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE,
                         Resolved(non_vanguard_crit_damage),
-                        target=EffectTarget.TEAM,
-                    ),
+                        target=EffectTarget.RECIPIENT if recipient else EffectTarget.TEAM,
+                        recipient=recipient,
+                    )
+                    for recipient in (non_vanguard_recipients or (None,))
                 ),
-                diagnostics=(vanguard_note,),
             )
         )
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from ...element_scope import ATTACK_HIT_TYPES, EXCLUDE_DERIVED_SHARPENED, GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -113,7 +114,7 @@ _COUNTER = frozenset({DamageTag.DODGE_COUNTER})
 _SPECIAL = frozenset({DamageTag.SPECIAL_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 _EX_HP_COMPONENT_EFFECT_ID = EffectId(
     "effect:character:1451:ex-special:chorus-hp-final-hit"
 )
@@ -478,12 +479,8 @@ def _unresolved_additional_attack(
             target=EffectTarget.TEAM,
             snapshot_rule=SnapshotRule.SETTLEMENT,
             filters=(
-                AnyFilter(
-                    (
-                        DamageTypeFilter(DamageType.DIRECT),
-                        DamageTypeFilter(DamageType.PENETRATION),
-                    )
-                ),
+                ATTACK_HIT_TYPES,
+                EXCLUDE_DERIVED_SHARPENED,
                 DynamicIdentityFilter(DynamicIdentity.DAMAGE_DEALER),
                 NotFilter(DamageDealerFilter(LUCIA_ID)),
                 NotFilter(EventTemplateIdFilter(template_ref.template_id)),
@@ -493,6 +490,7 @@ def _unresolved_additional_attack(
             event_kind=BattleEventKind.DAMAGE,
             event_template_id=template_ref.template_id,
             unique_per_source_event=True,
+            once_per_move=True,  # The 8s cooldown is shared by all hits of this move.
         ),
     )
     derived = DerivedDamageEventTemplateRef(
@@ -990,14 +988,7 @@ def compile_lucia(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(c1_resistance_ignore),
                     target=EffectTarget.TEAM,
-                    filters=(
-                        AnyFilter(
-                            (
-                                DamageTypeFilter(DamageType.DIRECT),
-                                DamageTypeFilter(DamageType.PENETRATION),
-                            )
-                        ),
-                    ),
+                    filters=(GENERAL_RESISTANCE_IGNORE,),
                 ),
             ),
         )

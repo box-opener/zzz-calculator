@@ -7,6 +7,7 @@ from dataclasses import replace
 import re
 
 from core.types import (
+    AnyFilter,
     CalculationNode,
     CharacterId,
     CharacterRole,
@@ -27,6 +28,7 @@ from core.types import (
     ModifierEffect,
     ModifierResult,
     NoCritRule,
+    NotFilter,
     PanelStatDerivedValue,
     Resolved,
     SkillGroup,
@@ -60,6 +62,7 @@ from .config import RemielleCompileConfig
 from .reviewed import (
     ENEMY_PRISM_ACTIVE,
     PHASE_SHIFT_ACTIVE,
+    PHASE_SHIFT_DAMAGE_ACTIVE,
     REMIELLE_ID,
     REMIELLE_REVIEWED_MAPPING,
     REFLECTION_STATE_ACTIVE,
@@ -469,6 +472,31 @@ def compile_remielle(
         ),
     )
 
+    transition = next(move for move in raw_record.moves if move.name == "特殊技：曙色颂·转辉")
+    # The authored CAL uses AvatarSkillLevel(1) directly, including C3/C5.
+    expression = "{CAL:0+AvatarSkillLevel(1)*1.5,1,2}%"
+    if expression not in transition.description:
+        raise ValueError("Remielle's team damage expression has changed")
+    special_level = effective_skill_level(config, SkillGroup.SPECIAL_ATTACK)
+    team_bonus = special_level * 0.015
+    transition_source = source_for(
+        REMIELLE_ID, "special:phase-shift-damage", EffectSourceType.SKILL,
+        f"{transition.name}（特殊技{special_level}级）", transition.description,
+    )
+    phase_damage = _rule(
+        "special:phase-shift-damage", transition_source,
+        f"曙色颂·转辉 · 进入相变时流后60秒内全队增伤{team_bonus * 100:g}%",
+        transition.description, RuleEligibility.ELIGIBLE,
+        condition_ids=(PHASE_SHIFT_DAMAGE_ACTIVE,),
+        effects=(
+            _modifier(
+                "special:phase-shift-damage", transition_source,
+                CalculationNode.DAMAGE_NORMAL_BONUS, Resolved(team_bonus),
+                target=EffectTarget.TEAM,
+            ),
+        ),
+    )
+
     conditions = (
         _condition(
             REFLECTION_STATE_ACTIVE,
@@ -478,12 +506,17 @@ def compile_remielle(
         _condition(
             PHASE_SHIFT_ACTIVE,
             "蕾米埃尔当前处于相变时流状态",
-            "用于判断该状态下全队属性异常伤害提升；不模拟状态进入、持续时间或退出。",
+            "一影只在相变时流期间提升其他角色的属性异常伤害。",
+        ),
+        _condition(
+            PHASE_SHIFT_DAMAGE_ACTIVE,
+            "进入相变时流后的60秒增伤仍生效",
+            transition.description,
         ),
         _condition(
             ENEMY_PRISM_ACTIVE,
-            "目标当前带有幻色效果",
-            "影画2对幻色目标的防御力无视仅在该状态当前有效时匹配。",
+            "幻色生效或消失后8秒内",
+            core.extra_ability_description + "\n" + raw_record.mindscapes[1].description,
         ),
     )
 
@@ -512,8 +545,9 @@ def compile_remielle(
                 cinema1_source,
                 CalculationNode.ANOMALY_DAMAGE_BONUS,
                 Resolved(0.10),
-                target=EffectTarget.TEAM,
+                target=EffectTarget.TEAM_OTHER,
                 filters=(
+                    NotFilter(DamageDealerFilter(REMIELLE_ID)),
                     DamageTypeFilter(DamageType.ANOMALY),
                     DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY),
                 ),
@@ -607,9 +641,9 @@ def compile_remielle(
     cinema2_rule = _rule(
         "cinema2:team-anomaly-defense-ignore-on-prism",
         cinema2_source,
-        "影画2：幻色目标受到异常角色的属性异常伤害时无视防御",
+        "影画2·幻色期间及消失后8秒，异常角色的异常伤害无视15%防御",
         cinema2.description,
-        cinema2_eligibility,
+        cinema2_eligibility if config.additional_ability_eligible else RuleEligibility.INELIGIBLE,
         condition_ids=(ENEMY_PRISM_ACTIVE,),
         effects=(
             _modifier(
@@ -621,7 +655,6 @@ def compile_remielle(
                 filters=(
                     CharacterRoleFilter(CharacterRole.ANOMALY),
                     DamageTypeFilter(DamageType.ANOMALY),
-                    DamageSubtypeFilter(DamageSubtype.ATTRIBUTE_ANOMALY),
                 ),
             ),
         ),
@@ -638,7 +671,7 @@ def compile_remielle(
         REMIELLE_ID,
         "core:flare-ap-multiplier",
         EffectSourceType.CORE_PASSIVE,
-        f"{core.name}（耀变倍率按当前异常精通增加{float(flare_ap_match.group('value')):g}%）",
+        f"{core.name}（耀变倍率乘以 1 + 当前异常精通 × {float(flare_ap_match.group('value')):g}%）",
         core.description,
     )
     flare_ap_value = PanelStatDerivedValue(
@@ -650,7 +683,7 @@ def compile_remielle(
     flare_ap_rule = _rule(
         "core:flare-ap-multiplier",
         flare_ap_source,
-        "核心被动：耀变倍率按当前异常精通提升",
+        "核心被动·当前异常精通乘算耀变倍率",
         core.description,
         RuleEligibility.ELIGIBLE,
         effects=(
@@ -729,6 +762,7 @@ def compile_remielle(
         three_anomaly_rule,
         cinema2_mutation_rule,
         extra_team_attack,
+        phase_damage,
         cinema1_rule,
         cinema1_luminance_rule,
         cinema2_rule,

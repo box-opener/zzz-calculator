@@ -169,6 +169,11 @@ def _cat_gaze_template_id(character_id) -> EventTemplateId:
     return EventTemplateId(f"template:character:1491:core:cat-gaze:{suffix}")
 
 
+def _cat_gaze_effect_id(character_id) -> EffectId:
+    suffix = str(character_id).replace(":", "_")
+    return EffectId(f"effect:character:1491:core:cat-gaze:triggerer:{suffix}")
+
+
 def _cat_gaze_for_triggerer(
     raw: NanokaRawRecord,
     config: SunnaCompileConfig,
@@ -224,7 +229,7 @@ def _cat_gaze_for_triggerer(
     )
     create_effect = EventCreationEffect(
         rule=EffectRule(
-            effect_id=EffectId(f"effect:character:1491:{rule_key}"),
+            effect_id=_cat_gaze_effect_id(triggerer.character_id),
             source=core_source,
             owner=SUNNA_ID,
             target=EffectTarget.TEAM,

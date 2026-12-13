@@ -21,6 +21,9 @@ from core.types import (
     DRIVE_DISC_MAIN_STAT_VALUES,
     DRIVE_DISC_SUBSTAT_VALUES,
     FixedMultiplier,
+    ModifierEffect,
+    PanelStatDerivedValue,
+    ScenarioParameterDerivedValue,
     Resolved,
 )
 
@@ -43,6 +46,7 @@ from .character_editor import (
     MoveVariantView,
     MoveView,
     RuleItemView,
+    RuleModifierView,
     RuleStackView,
     ScenarioConditionView,
     ScenarioParameterView,
@@ -435,6 +439,7 @@ def build_move_calculation_view(
                 modes=mode_views,
                 common_application_trace=common_trace,
                 crit_capability=first.crit_capability.value,
+                dealer_id=first.dealer_id,
                 display_modes=event_display_modes,
             )
         )
@@ -442,6 +447,7 @@ def build_move_calculation_view(
     totals = {
         mode.value: MoveTotalsView(
             value=mode_outputs[mode].known_total,
+            ember_gain=mode_outputs[mode].ember_gain,
             complete=mode_outputs[mode].complete,
             diagnostics=tuple(
                 diagnostic_view(item) for item in mode_outputs[mode].diagnostics
@@ -524,6 +530,7 @@ def build_move_calculation_view(
         schema_version=SCHEMA_VERSION,
         move_entry_id=str(expected.output.move_entry_id),
         events=tuple(events),
+        turbulence_candidates=expected.turbulence_candidates,
         totals=totals,
         resolved_character_snapshots=snapshots,
         panel_traces=panel_views,
@@ -599,6 +606,28 @@ def _move_view(entry) -> MoveView:
     )
 
 
+def _rule_modifier_view(effect: ModifierEffect) -> RuleModifierView:
+    result = effect.result
+    value = result.value
+
+    def number(item):
+        return item.value if isinstance(item, Resolved) else None
+
+    fields = {}
+    if isinstance(value, (PanelStatDerivedValue, ScenarioParameterDerivedValue)):
+        fields.update(coefficient=number(value.coefficient), base=number(value.base),
+                      cap=number(value.cap_max))
+        if isinstance(value, PanelStatDerivedValue):
+            fields.update(source_node=value.source_node.value,
+                          source_character_id=str(value.source_character_id),
+                          threshold=number(value.threshold or value.minimum),
+                          step=number(value.step_size))
+        else:
+            fields.update(parameter_id=str(value.parameter_id))
+    return RuleModifierView(str(effect.rule.effect_id), result.modifier_path.value, result.operation.value,
+                            number(value), **fields)
+
+
 def _rule_view(
     rule: CalculationRuleItem,
     scenario: CalculationScenario | None,
@@ -628,6 +657,9 @@ def _rule_view(
         availability = "blocked"
     enabled = availability == "available"
     return RuleItemView(
+        original_text=rule.original_text,
+        modifiers=tuple(_rule_modifier_view(effect) for effect in rule.effects
+                        if isinstance(effect, ModifierEffect)),
         rule_id=str(rule.rule_id),
         label=rule.display_name,
         source_label=rule.source.label,

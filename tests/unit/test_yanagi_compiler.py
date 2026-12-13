@@ -99,11 +99,11 @@ def test_yanagi_raw_identity_base_stats_and_signature_mapping() -> None:
 @pytest.mark.parametrize(
     ("entry_id", "element", "expected"),
     (
-        ("move-entry:character:1221:basic-upper-1", "physical", 489.4877469328891),
-        ("move-entry:character:1221:basic-upper-3", "electric", 973.8139359016354),
-        ("move-entry:character:1221:basic-upper-5", "electric", 2040.9660449881887),
-        ("move-entry:character:1221:basic-lower-1", "physical", 973.8139359016354),
-        ("move-entry:character:1221:basic-lower-5", "electric", 2342.4870560602053),
+        ("move-entry:character:1221:basic-upper-1", "physical", 489.16575021199264),
+        ("move-entry:character:1221:basic-upper-3", "electric", 973.173337855845),
+        ("move-entry:character:1221:basic-upper-5", "electric", 2039.6234488188975),
+        ("move-entry:character:1221:basic-lower-1", "physical", 973.173337855845),
+        ("move-entry:character:1221:basic-lower-5", "electric", 2340.9461121744393),
     ),
 )
 def test_yanagi_basic_stance_stages_keep_the_reviewed_element_and_curve(
@@ -125,8 +125,8 @@ def test_yanagi_basic_stance_stages_keep_the_reviewed_element_and_curve(
 @pytest.mark.parametrize(
     ("entry_id", "expected", "damage_type"),
     (
-        ("move-entry:character:1221:electric-anomaly", 11959.707477892187, "anomaly"),
-        ("move-entry:character:1221:electric-disorder", 16265.202169933375, "disorder"),
+        ("move-entry:character:1221:electric-anomaly", 11951.840096910964, "anomaly"),
+        ("move-entry:character:1221:electric-disorder", 16254.502531798913, "disorder"),
     ),
 )
 def test_yanagi_static_shock_and_disorder_use_their_own_typed_paths(
@@ -344,7 +344,7 @@ def test_velina_turbulence_candidate_does_not_treat_polar_disorder_as_regular_di
     ("base_proficiency", "expected_damage", "expected_current_ap"),
     (
         (300.0, 9666.505148394912, 375.0),
-        (299.9, 7731.665172622653, 374.9),
+        (299.9, 7717.814657783164, 374.0),
     ),
 )
 def test_yanagi_polar_disorder_matches_current_ap_weapon_threshold(

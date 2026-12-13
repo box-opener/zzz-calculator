@@ -31,7 +31,7 @@ def test_current_season_uses_china_time_and_formal_catalog():
     now = datetime(2026, 10, 13, 12, tzinfo=CN_TIME)
     assert next(r for r in seasons('boss', now)['seasons'] if r['status']=='current')['season_id']=='690471'
     assert next(r for r in seasons('shiyu', now)['seasons'] if r['status']=='current')['season_id']=='62058'
-    assert seasons('shiyu', now)['source_version']=='3.2'
+    assert seasons('shiyu', now)['source_version']=='3.4'
     with pytest.raises(ValueError): seasons('simulation')
 
 
@@ -47,7 +47,7 @@ def test_every_snapshot_hash_and_historical_room_can_be_read_offline():
                     assert room['targets']
                     assert all(1 <= t['level'] <= 80 for t in room['targets'])
             total += 1
-    assert total==109
+    assert total==121
 
 
 def test_third_room_is_retained_and_buffs_do_not_leak_between_rooms():
@@ -60,7 +60,7 @@ def test_third_room_is_retained_and_buffs_do_not_leak_between_rooms():
 
 def test_reviewed_evidence_has_explicit_mapping_for_every_saved_buff():
     evidence=json.loads(Path('core/application/endgame/reviewed-evidence.json').read_text(encoding='utf-8'))
-    assert len(evidence)==249
+    assert len(evidence)==297
     assert set(evidence) <= set(REVIEWED)
     assert all(isinstance(v,tuple) for v in REVIEWED.values())
 
@@ -166,28 +166,50 @@ def test_substat_gains_use_same_field_scene_once_and_leave_payload_unchanged():
     out=calculate_with_substat_gains(raw)
     rows={r['stat']:r for r in out['substat_gains'][0]['rows']}
     # Build rolls use white attack; in-combat percentages multiply initial attack (spec 8.4).
-    assert rows['attack-percent']['modes']['expected']['gain_ratio']==pytest.approx(.03)
+    assert rows['attack-percent']['modes']['expected']['gain_ratio']==pytest.approx(28 / 938)
     assert rows['attack-percent']['modes']['expected']['before']==calculate_payload(raw)['totals']['expected']['value']
     assert rows['crit-rate']['modes']['expected']['complete']
     assert out['scenario_provenance']['season_id']=='690471'
     assert raw==before
 
 
-def test_sharp_unknown_does_not_block_current_supported_damage():
+def test_sharp_bonus_is_implemented_and_does_not_block_other_damage():
     raw=payload();sel={**selection('shiyu','62058',-1,0)}
     out=calculate_payload({**raw,'endgame_selection':sel})
     assert out['totals']['expected']['complete']
-    assert any(c['status']=='unresolved' for c in out['scenario_provenance']['clauses'])
+    assert any(c['status']=='implemented' and c['message']=='锐化增伤'
+               for c in out['scenario_provenance']['clauses'])
 
 
 def test_unknown_crit_clause_is_local_to_active_boss_phase():
-    raw=payload();sel=selection('boss','690471',1,0)
+    raw=payload();sel=selection('boss','69041',1,0)
     out=calculate_payload({**raw,'endgame_selection':sel})
     assert out['totals']['expected']['complete']
-    sel['states']={'buff:69013601:赴火层数':1}
+    sel['states']={'buff:69014103:劣势已施加':1}
     active=calculate_payload({**raw,'endgame_selection':sel})
     assert not active['totals']['expected']['complete']
-    assert any('乘区' in d['message'] for d in active['diagnostics'])
+    assert any('上限' in d['message'] for d in active['diagnostics'])
+
+
+def test_fuhuo_reduces_crit_damage_and_clamps_at_zero():
+    raw=payload();sel=selection('boss','690471',1,0)
+    base=calculate_payload({**raw,'endgame_selection':sel})
+    base_nodes={item['node']:item['value'] for item in base['events'][0]['modes']['full-crit']['calculation_breakdown']}
+    assert base['totals']['expected']['complete']
+
+    one=calculate_payload({**raw,'endgame_selection':{**sel,'states':{'buff:69013601:赴火层数':1}}})
+    one_nodes={item['node']:item['value'] for item in one['events'][0]['modes']['full-crit']['calculation_breakdown']}
+    assert one['totals']['expected']['complete']
+    assert one_nodes['character.current.crit-damage']==pytest.approx(base_nodes['character.current.crit-damage'] - .25)
+    assert one['totals']['non-crit']['value']==pytest.approx(base['totals']['non-crit']['value'])
+    assert one['totals']['full-crit']['value'] < base['totals']['full-crit']['value']
+
+    five=calculate_payload({**raw,'endgame_selection':{**sel,'states':{'buff:69013601:赴火层数':5}}})
+    five_nodes={item['node']:item['value'] for item in five['events'][0]['modes']['full-crit']['calculation_breakdown']}
+    assert five['totals']['expected']['complete']
+    assert five_nodes['character.current.crit-damage']==0.0
+    assert five_nodes['damage.standard-crit-region']==1.0
+    assert five['totals']['full-crit']['value']==pytest.approx(five['totals']['non-crit']['value'])
 
 
 @pytest.mark.parametrize('change',[
@@ -321,3 +343,200 @@ def test_endgame_api_is_offline_and_invalid_selection_is_a_client_error():
     assert client.post('/api/v1/endgame/editor',json=raw).status_code==200
     raw['endgame_selection']['target_id']='foreign'
     assert client.post('/api/v1/endgame/editor',json=raw).status_code==400
+
+
+def _nodes(result, mode='expected'):
+    return {item['node']: item['value'] for item in result['events'][0]['modes'][mode]['calculation_breakdown']}
+
+
+def _single_character_payload(cid: str, move_entry_id: str):
+    raw = payload()
+    raw.update(
+        primary_character_id=cid,
+        team_character_ids=[cid],
+        supporting_character_ids=[],
+        compile_configs={cid: {'core_level': 7, 'cinema_level': 0}},
+        character_builds={cid: {'level': 60, 'build_mode': 'equipment-build'}},
+        move_entry_id=move_entry_id,
+    )
+    return raw
+
+
+def test_62001591_event_pen_rate_and_stunned_ignore_res_exclude_ex_special():
+    sel = {**selection('shiyu', '62059', 0, 0), 'enemy_overrides': {'is_stunned': True}}
+    for move_id, expected_pen, expected_res in [
+        ('move-entry:character:1251:basic-drunken-cloud', .1, .15),
+        ('move-entry:character:1251:special-day-brocade-hall', .1, .15),
+        ('move-entry:character:1251:ex-special-moon-over-sea-begonia', 0.0, 0.0),
+    ]:
+        raw = _single_character_payload('character:1251', move_id)
+        out = calculate_payload({**raw, 'endgame_selection': sel})
+        assert out['totals']['expected']['complete']
+        vals = _nodes(out)
+        assert vals['defense.damage-penetration-rate'] == pytest.approx(expected_pen)
+        assert vals['resistance.damage-ignore'] == pytest.approx(expected_res)
+
+
+def test_event_level_crit_damage_does_not_block_anomaly_or_touch_sharpened():
+    sel_shiyu = {**selection('shiyu', '62035', 0, 0), 'enemy_overrides': {'is_stunned': True}}
+    sel_boss = {
+        **selection('boss', '690491', 0, 0),
+        'states': {'buff:69014904:完美反制全队增益有效': 1},
+        'enemy_overrides': {'is_stunned': True},
+    }
+    for move_id in ('move-entry:character:1251:electric-anomaly', 'move-entry:character:1251:electric-disorder'):
+        raw = _single_character_payload('character:1251', move_id)
+        for sel in (sel_shiyu, sel_boss):
+            out = calculate_payload({**raw, 'endgame_selection': sel})
+            assert out['totals']['expected']['complete']
+            assert not any(d['blocking'] for d in out['diagnostics'])
+
+    # Sharpened moves must not receive in-combat standard crit-damage buffs.
+    sharp_raw = _single_character_payload('character:1601', 'move-entry:character:1601:1601101')
+    sharp_base = calculate_payload({**sharp_raw, 'endgame_selection': {**sel_shiyu, 'enemy_overrides': {'is_stunned': False}}})
+    sharp_stun = calculate_payload({**sharp_raw, 'endgame_selection': sel_shiyu})
+    assert sharp_stun['totals']['expected']['complete']
+    assert _nodes(sharp_stun)['sharpened.crit-damage'] == pytest.approx(_nodes(sharp_base)['sharpened.crit-damage'])
+
+    # Direct hits still receive event-level hit-cd from 69014904.
+    direct_base = calculate_payload({**payload(), 'endgame_selection': {**sel_boss, 'states': {}}})
+    direct_buff = calculate_payload({**payload(), 'endgame_selection': sel_boss})
+    assert _nodes(direct_buff, 'full-crit')['character.current.crit-damage'] == pytest.approx(
+        _nodes(direct_base, 'full-crit')['character.current.crit-damage'] + .75
+    )
+
+
+def test_received_damage_modifiers_use_damage_reduction_region_multiplicative_with_stun():
+    # 69014711: +40% received-anom, +75% received-sharp while stunned (1.5x stun).
+    sel_471 = {
+        **selection('boss', '690471', 0, 0),
+        'states': {'buff:69014711:Boss 当前处于紊相': 1},
+        'enemy_overrides': {'is_stunned': True},
+    }
+    anom = calculate_payload({**_single_character_payload('character:1251', 'move-entry:character:1251:electric-anomaly'), 'endgame_selection': sel_471})
+    disorder = calculate_payload({**_single_character_payload('character:1251', 'move-entry:character:1251:electric-disorder'), 'endgame_selection': sel_471})
+    sharp = calculate_payload({**_single_character_payload('character:1601', 'move-entry:character:1601:1601101'), 'endgame_selection': sel_471})
+    assert _nodes(anom)['vulnerability.enemy-damage-reduction'] == pytest.approx(-.4)
+    assert _nodes(anom)['vulnerability.broad-region'] == pytest.approx(1.5 * 1.4)
+    assert _nodes(disorder)['vulnerability.enemy-damage-reduction'] == pytest.approx(0.0)
+    assert _nodes(disorder)['vulnerability.broad-region'] == pytest.approx(1.5)
+    assert _nodes(sharp)['vulnerability.enemy-damage-reduction'] == pytest.approx(-.75)
+    assert _nodes(sharp)['vulnerability.broad-region'] == pytest.approx(1.5 * 1.75)
+
+    # 69010402: received-anom (+0.5) and received (-0.15) add internally inside reduction region.
+    sel_402 = {
+        **selection('boss', '690421', 2, 0),
+        'states': {'buff:69010402:以太强化有效': 1},
+        'enemy_overrides': {'is_stunned': True},
+    }
+    mixed = calculate_payload({**_single_character_payload('character:1251', 'move-entry:character:1251:electric-anomaly'), 'endgame_selection': sel_402})
+    assert _nodes(mixed)['vulnerability.enemy-damage-reduction'] == pytest.approx(-.35)
+    assert _nodes(mixed)['vulnerability.broad-region'] == pytest.approx(1.5 * 1.35)
+
+    # 62001021: pre-stun -20% damage dealt sits in reduction region (0.8), not normal bonus.
+    sel_021 = {**selection('shiyu', '62002', 0, 0), 'enemy_overrides': {'is_stunned': False}}
+    pre_stun = calculate_payload({**payload(), 'endgame_selection': sel_021})
+    assert _nodes(pre_stun)['vulnerability.enemy-damage-reduction'] == pytest.approx(.2)
+    assert _nodes(pre_stun)['vulnerability.broad-region'] == pytest.approx(.8)
+    assert _nodes(pre_stun)['damage.normal-bonus'] == pytest.approx(0.0)
+
+
+def test_sharp_crit_damage_buffs_add_to_both_rolls():
+    raw = _single_character_payload('character:1601', 'move-entry:character:1601:1601101')
+    # 69014506 (3.4): +20% sharp-cd per stack of 识破, max 4 (+80%).
+    sel = selection('boss', '690501', 2, 0)
+    base = calculate_payload({**raw, 'endgame_selection': sel})
+    stacked = calculate_payload({**raw, 'endgame_selection': {**sel, 'states': {'buff:69014506:识破层数': 4}}})
+    assert stacked['totals']['expected']['complete']
+    base_cd = _nodes(base)['sharpened.crit-damage']
+    stacked_cd = _nodes(stacked)['sharpened.crit-damage']
+    assert stacked_cd == pytest.approx(base_cd + .8)
+    assert _nodes(stacked, 'full-crit')['sharpened.crit-region'] == pytest.approx((1 + stacked_cd) ** 2)
+
+    # 69015006 (3.4): 紊相 gives +25% sharp-cd and +65% received-sharp on Sharpened.
+    sel_5006 = {**selection('boss', '690501', 0, 0), 'states': {'buff:69015006:首领处于紊相': 1}}
+    res_5006 = calculate_payload({**raw, 'endgame_selection': sel_5006})
+    assert res_5006['totals']['expected']['complete']
+    assert _nodes(res_5006)['sharpened.crit-damage'] == pytest.approx(base_cd + .25)
+    assert _nodes(res_5006)['vulnerability.enemy-damage-reduction'] == pytest.approx(-.65)
+
+
+def test_nutao_state_values_visible_in_rule_preview_and_apply_tiers():
+    raw = _single_character_payload('character:1051', 'move-entry:character:1051:basic-shattered-strike-1')
+    sel = {**selection('boss', '69024', 0, 0), 'buff_ids': ['69012402']}
+    state_key = 'buff:69012402:生命阈值档位（0≥80%，1低于80%，2低于50%）:character:1051'
+    preview = calculate_payload({**raw, 'endgame_selection': sel}, preview_rules=True)
+    assert any('69012402' in rid and 'clause:0' in rid for rid in preview['rules'])
+    assert state_key in preview['controls']
+
+    for tier, expected_res_ignore in [(0, 0.0), (1, .1), (2, .25)]:
+        t_sel = {**sel, 'states': {state_key: tier}}
+        out = calculate_payload({**raw, 'endgame_selection': t_sel})
+        assert out['totals']['expected']['complete']
+        assert _nodes(out)['resistance.damage-ignore'] == pytest.approx(expected_res_ignore)
+
+
+def test_ether_veil_endgame_buffs_are_team_wide():
+    raw = payload()
+    support = 'character:1411'
+    raw['team_character_ids'].append(support)
+    raw['supporting_character_ids'] = [support]
+    raw['compile_configs'][support] = {'core_level': 7, 'cinema_level': 0}
+    raw['character_builds'][support] = {'level': 60, 'build_mode': 'equipment-build'}
+    sel = selection('shiyu', '62044', 4, 2)
+    controls = editor_payload(sel, _compile_definitions(raw))['controls']
+    veil_keys = [c['key'] for c in controls if '以太帷幕' in c['key']]
+    assert veil_keys == ['buff:62001341:处于以太帷幕']
+
+    sel_on = {**sel, 'states': {'buff:62001341:处于以太帷幕': 1}}
+    for primary, other, move in [
+        ('character:1431', support, raw['move_entry_id']),
+        (support, 'character:1431', 'move-entry:yuzuha:1411:dodge-dash'),
+    ]:
+        sub = {
+            **raw,
+            'primary_character_id': primary,
+            'team_character_ids': [primary, other],
+            'supporting_character_ids': [other],
+            'move_entry_id': move,
+        }
+        off = calculate_payload({**sub, 'endgame_selection': sel})
+        on = calculate_payload({**sub, 'endgame_selection': sel_on})
+        assert _nodes(on, 'full-crit')['character.current.crit-damage'] == pytest.approx(
+            _nodes(off, 'full-crit')['character.current.crit-damage'] + .4
+        )
+
+
+def test_assist_and_assist_follow_up_endgame_buffs():
+    # 61001101: +150% damage for [支援突击] only.
+    sel_fu = selection('shiyu', '61001', 6, 0)
+    for move_id, expected_bonus in [
+        ('move-entry:ye:1431:assist-zhige', 1.5),
+        ('move-entry:ye:1431:assist-yuanshou', 0.0),
+        ('move-entry:ye:1431:assist-zhaoying', 0.0),
+    ]:
+        out = calculate_payload({**payload(), 'move_entry_id': move_id, 'endgame_selection': sel_fu})
+        assert out['totals']['expected']['complete']
+        assert _nodes(out)['damage.normal-bonus'] == pytest.approx(expected_bonus)
+
+    # 62001091: +20% damage for all [支援攻击] (登场技/快速支援/支援突击), not Basic.
+    sel_assist = selection('shiyu', '62009', 0, 0)
+    for move_id, expected_bonus in [
+        ('move-entry:ye:1431:assist-zhaoying', .2),
+        ('move-entry:ye:1431:assist-yuanshou', .2),
+        ('move-entry:ye:1431:assist-zhige', .2),
+        ('move-entry:ye:1431:basic-fast-1', 0.0),
+    ]:
+        out = calculate_payload({**payload(), 'move_entry_id': move_id, 'endgame_selection': sel_assist})
+        assert out['totals']['expected']['complete']
+        assert _nodes(out)['damage.normal-bonus'] == pytest.approx(expected_bonus)
+
+
+def test_erosion_mark_69014405_stacks_both_received_and_received_anom():
+    sel = {**selection('boss', '690451', 2, 0), 'states': {'buff:69014405:凋蚀印记总层数': 6}}
+    anom = calculate_payload({**_single_character_payload('character:1251', 'move-entry:character:1251:electric-anomaly'), 'endgame_selection': sel})
+    direct = calculate_payload({**payload(), 'endgame_selection': sel})
+    assert anom['totals']['expected']['complete']
+    assert direct['totals']['expected']['complete']
+    assert _nodes(anom)['vulnerability.enemy-damage-reduction'] == pytest.approx(-0.96)
+    assert _nodes(direct)['vulnerability.enemy-damage-reduction'] == pytest.approx(-0.48)

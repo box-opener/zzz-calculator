@@ -550,7 +550,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
     )
     assert weapon.rule_items[0].eligibility is RuleEligibility.ELIGIBLE
     assert weapon.rule_items[0].effects[0].result.value == Resolved(0.30)
-    assert any("no Vanguard owner" in item.message for item in weapon.diagnostics)
+    assert not weapon.diagnostics
     assert tuple(result.rule_items[0].effects[0].result.value for result in weapons) == tuple(
         Resolved(value) for value in expected_bonuses
     )
@@ -580,7 +580,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
         )
     )
     assert build.initial_stats.attack == Resolved(1000.0)
-    assert build.initial_stats.defense.value == pytest.approx(1266.84)
+    assert build.initial_stats.defense.value == pytest.approx(1266.0)
 
     fixed_defense = BuildStatContribution(
         contribution_id="drive-disc:vanguard-test:defense-flat",
@@ -602,7 +602,7 @@ def test_vanguard_lunar_string_uses_white_defense_then_additive_defense_percent(
             contributions=(*weapon.contributions, defense_disc, fixed_defense),
         )
     )
-    assert with_fixed_defense.initial_stats.defense.value == pytest.approx(1316.84)
+    assert with_fixed_defense.initial_stats.defense.value == pytest.approx(1316.0)
     assert with_fixed_defense.initial_stats.attack == Resolved(1000.0)
 
     wrong_role = compile_wengine(
@@ -1568,7 +1568,7 @@ def test_signature_static_values_flow_through_build_assembly() -> None:
     )
 
     assert result.complete is True
-    assert result.initial_stats.attack == Resolved((1000.0 + 713.0) * 1.30)
+    assert result.initial_stats.attack == Resolved(1713 + 513)
     assert result.rule_items == weapon.rule_items
 
 
@@ -1709,24 +1709,11 @@ def test_new_signature_passive_filters_keep_each_textual_damage_scope_explicit()
         if str(item.rule_id).endswith(":physical-damage")
     )
     filters = alice_damage.effects[0].rule.filters
-    type_scope = next(
-        item
-        for item in filters
-        if isinstance(item, AnyFilter)
-        and any(
-            isinstance(child, (DamageTypeFilter, DamageSubtypeFilter))
-            for child in item.filters
-        )
-    )
+    assert len(filters) == 1
+    assert isinstance(filters[0], AnyFilter)
     assert {
-        (item.damage_type if isinstance(item, DamageTypeFilter) else item.damage_subtype)
-        for item in type_scope.filters
-        if isinstance(item, (DamageTypeFilter, DamageSubtypeFilter))
-    } == {
-        DamageType.DIRECT,
-        DamageType.DISORDER,
-        DamageSubtype.ATTRIBUTE_ANOMALY,
-    }
+        item.element for item in filters[0].filters if isinstance(item, ElementFilter)
+    } == {Element.PHYSICAL, Element.LINREN}
 
     yuzuha = compile_wengine(
         WEngineBuildInput(WENGINE_YUZUHA_ID, CharacterId("character:1411")),
@@ -2301,8 +2288,19 @@ def test_final_nanoka_wengine_batch_compiles_both_endpoint_refinements_and_exact
         item for item in feather.rule_items
         if item.rule_id.endswith("team-damage-after-mutation-reaction")
     )
+    assert team_rule.eligibility is RuleEligibility.INELIGIBLE
     assert team_rule.effects[0].rule.target.value == "team"
     assert team_rule.effects[0].rule.condition is None
+
+    remielle = registration_for("character:1581").equipment_capabilities
+    remielle_feather = compile_wengine(
+        WEngineBuildInput(WEngineId("wengine:14158"), remielle.character_id),
+        owner_capabilities=remielle,
+    )
+    assert all(
+        item.eligibility is RuleEligibility.ELIGIBLE
+        for item in remielle_feather.rule_items
+    )
 
 
 def test_eclipse_remains_ether_ignore_is_pellois_only_and_refinement_scoped() -> None:
@@ -2347,3 +2345,235 @@ def test_eclipse_remains_ether_ignore_is_pellois_only_and_refinement_scoped() ->
     assert wrong_owner.rule_items[1].eligibility is RuleEligibility.INELIGIBLE
     assert wrong_owner.rule_items[1].effects == ()
     assert wrong_owner.scenario_conditions == ()
+
+
+def test_all_registered_characters_have_explicit_scopes_and_accurate_follow_up_and_shield_capabilities() -> None:
+    from core.presentation.registry import supported_character_registrations
+
+    registrations = supported_character_registrations()
+    assert registrations
+    assert [
+        str(reg.character_id)
+        for reg in registrations
+        if reg.equipment_capabilities.damage_scopes is None
+    ] == []
+
+    follow_up_owners = {
+        str(reg.character_id)
+        for reg in registrations
+        if DamageTag.FOLLOW_UP_ATTACK in reg.equipment_capabilities.damage_tags
+    }
+    assert follow_up_owners == {
+        "character:1301",
+        "character:1351",
+        "character:1361",
+        "character:1381",
+        "character:1391",
+        "character:1411",
+        "character:1451",
+        "character:1661",
+    }
+
+    shield_owners = {
+        str(reg.character_id)
+        for reg in registrations
+        if reg.equipment_capabilities.has_mechanism("shield")
+    }
+    assert shield_owners == {
+        "character:1071",
+        "character:1121",
+        "character:1271",
+        "character:1661",
+    }
+
+    robin_tags = registration_for("character:1661").equipment_capabilities.damage_tags
+    assert DamageTag.ASSIST_FOLLOW_UP in robin_tags
+    assert DamageTag.FOLLOW_UP_ATTACK in robin_tags
+    for non_aftershock_id in ("character:1041", "character:1341", "character:1441"):
+        tags = registration_for(non_aftershock_id).equipment_capabilities.damage_tags
+        assert DamageTag.ASSIST_FOLLOW_UP in tags
+        assert DamageTag.FOLLOW_UP_ATTACK not in tags
+
+
+def test_wengine_cross_character_eligibility_gates_and_non_stacking_groups() -> None:
+    def _compile_for(wengine_id: str, character_id: str):
+        caps = registration_for(character_id).equipment_capabilities
+        return compile_wengine(
+            WEngineBuildInput(WEngineId(wengine_id), caps.character_id),
+            owner_capabilities=caps,
+        )
+
+    def _rule_by_suffix(result, suffix: str):
+        return next(item for item in result.rule_items if item.rule_id.endswith(suffix))
+
+    # 14143 云霓孤光: Ye eligible with mingxin condition; non-Ye Attack ineligible without crashing condition_ids
+    ye_14143 = _compile_for("wengine:14143", "character:1431")
+    s11_14143 = _compile_for("wengine:14143", "character:1041")
+    ye_veil = _rule_by_suffix(ye_14143, "veil")
+    s11_veil = _rule_by_suffix(s11_14143, "veil")
+    assert ye_veil.eligibility is RuleEligibility.ELIGIBLE
+    assert ye_veil.condition_ids == (YE_VEIL_ACTIVE_CONDITION_ID,)
+    assert s11_veil.eligibility is RuleEligibility.INELIGIBLE
+    assert s11_veil.condition_ids == ()
+    assert s11_14143.scenario_conditions == ()
+
+    # 14158 空羽复归之诗: only Remielle triggers [异化]; broadened anomaly subtype & no CURRENT_OPERATOR lock
+    from core.types import AllCondition, DynamicIdentity, DynamicIdentityCondition
+
+    rem_14158 = _compile_for("wengine:14158", "character:1581")
+    assert all(item.eligibility is RuleEligibility.ELIGIBLE for item in rem_14158.rule_items)
+    anom_rule = _rule_by_suffix(rem_14158, "attribute-anomaly-damage")
+    subtype_filter = next(
+        f for f in anom_rule.effects[0].rule.filters if isinstance(f, AnyFilter)
+    )
+    assert {f.damage_subtype for f in subtype_filter.filters} == {
+        DamageSubtype.ATTRIBUTE_ANOMALY,
+        DamageSubtype.TURBULENCE,
+        DamageSubtype.DISCHARGE,
+    }
+    for rule in rem_14158.rule_items:
+        for effect in rule.effects:
+            cond = effect.rule.condition
+            conds = cond.conditions if isinstance(cond, AllCondition) else ((cond,) if cond else ())
+            assert DynamicIdentityCondition(DynamicIdentity.CURRENT_OPERATOR) not in conds
+    for non_rem in ("character:1091", "character:1561", "character:1641"):
+        res = _compile_for("wengine:14158", non_rem)
+        assert _rule_by_suffix(res, "anomaly-proficiency-flat").eligibility is RuleEligibility.ELIGIBLE
+        assert _rule_by_suffix(res, "team-damage-after-mutation-reaction").eligibility is RuleEligibility.INELIGIBLE
+        assert _rule_by_suffix(res, "attribute-anomaly-damage").eligibility is RuleEligibility.INELIGIBLE
+
+    # 14130 嚣枪喧焰
+    assert _rule_by_suffix(_compile_for("wengine:14130", "character:1301"), "defense-ignore-per-stack").eligibility is RuleEligibility.ELIGIBLE
+    assert _rule_by_suffix(_compile_for("wengine:14130", "character:1041"), "defense-ignore-per-stack").eligibility is RuleEligibility.INELIGIBLE
+
+    # 14141 狸法七变化
+    for cid, am_ok, ap_ok in (
+        ("character:1411", True, True),
+        ("character:1491", True, False),
+        ("character:1451", False, True),
+        ("character:1031", False, False),
+        ("character:1311", False, False),
+    ):
+        res = _compile_for("wengine:14141", cid)
+        assert (_rule_by_suffix(res, "anomaly-mastery").eligibility is RuleEligibility.ELIGIBLE) is am_ok
+        assert (_rule_by_suffix(res, "team-anomaly-proficiency").eligibility is RuleEligibility.ELIGIBLE) is ap_ok
+    assert _rule_by_suffix(_compile_for("wengine:14141", "character:1411"), "team-anomaly-proficiency").non_stacking_group_id == "wengine:14141:team-anomaly-proficiency"
+
+    # 14166 星韵流彩
+    for cid, shield_ok, fu_ok in (
+        ("character:1661", True, True),
+        ("character:1071", True, False),
+        ("character:1121", True, False),
+        ("character:1271", True, False),
+        ("character:1341", False, False),
+        ("character:1421", False, False),
+    ):
+        res = _compile_for("wengine:14166", cid)
+        assert (_rule_by_suffix(res, "sharp_crit").eligibility is RuleEligibility.ELIGIBLE) is shield_ok
+        assert (_rule_by_suffix(res, "damage").eligibility is RuleEligibility.ELIGIBLE) is fu_ok
+
+    # 14136 索魂影眸 (all 3 rules gated by electric follow-up, not hardcoded trigger mechanism)
+    trig_14136 = _compile_for("wengine:14136", "character:1361")
+    for suffix in ("defense-reduction", "soul-lock-impact", "soul-lock-max-impact"):
+        assert _rule_by_suffix(trig_14136, suffix).eligibility is RuleEligibility.ELIGIBLE
+        assert _rule_by_suffix(_compile_for("wengine:14136", "character:1251"), suffix).eligibility is RuleEligibility.INELIGIBLE
+        assert _rule_by_suffix(_compile_for("wengine:14136", "character:1011"), suffix).eligibility is RuleEligibility.INELIGIBLE
+    assert _rule_by_suffix(trig_14136, "defense-reduction").non_stacking_group_id == "wengine:14136:defense-reduction"
+
+    # 14134 半糖雪兔 (checks generic ether-veil mechanism)
+    assert _rule_by_suffix(_compile_for("wengine:14134", "character:1341"), "team-crit-damage-after-ether-veil").eligibility is RuleEligibility.ELIGIBLE
+    assert _rule_by_suffix(_compile_for("wengine:14134", "character:1071"), "team-crit-damage-after-ether-veil").eligibility is RuleEligibility.INELIGIBLE
+    synthetic_veil_defense = EquipmentOwnerCapabilities(
+        character_id=CharacterId("character:9999"),
+        role=CharacterRole.DEFENSE,
+        possible_elements=frozenset({Element.ETHER}),
+        skill_groups=frozenset(SkillGroup),
+        damage_tags=frozenset({DamageTag.BASIC_ATTACK}),
+        mechanisms=frozenset({"ether-veil"}),
+    )
+    synthetic_14134 = compile_wengine(
+        WEngineBuildInput(WEngineId("wengine:14134"), synthetic_veil_defense.character_id),
+        owner_capabilities=synthetic_veil_defense,
+    )
+    assert _rule_by_suffix(synthetic_14134, "team-crit-damage-after-ether-veil").eligibility is RuleEligibility.ELIGIBLE
+
+    # 13103 聚宝箱 / 13135 裁纸刀 / 14148 昨夜来电 / 14153 辉骑面铠
+    for cid in ("character:1031", "character:1311", "character:1451"):
+        assert _rule_by_suffix(_compile_for("wengine:13103", cid), "all-damage-buff").eligibility is RuleEligibility.ELIGIBLE
+    for cid in ("character:1411", "character:1491", "character:1131", "character:1151", "character:1211"):
+        assert _rule_by_suffix(_compile_for("wengine:13103", cid), "all-damage-buff").eligibility is RuleEligibility.INELIGIBLE
+
+    for cid in ("character:1351", "character:1361", "character:1391"):
+        assert _rule_by_suffix(_compile_for("wengine:13135", cid), "follow-up-attack-damage-daze").eligibility is RuleEligibility.ELIGIBLE
+    for cid in ("character:1251", "character:1011", "character:1481"):
+        assert _rule_by_suffix(_compile_for("wengine:13135", cid), "follow-up-attack-damage-daze").eligibility is RuleEligibility.INELIGIBLE
+
+    assert _rule_by_suffix(_compile_for("wengine:14148", "character:1361"), "team-crit-damage-at-max-daze-stacks").eligibility is RuleEligibility.INELIGIBLE
+    assert _rule_by_suffix(_compile_for("wengine:14148", "character:1351"), "team-crit-damage-at-max-daze-stacks").eligibility is RuleEligibility.ELIGIBLE
+    assert _rule_by_suffix(_compile_for("wengine:14153", "character:1531"), "physical-penetration-damage-per-stack").eligibility is RuleEligibility.ELIGIBLE
+    assert _rule_by_suffix(_compile_for("wengine:14153", "character:1441"), "physical-penetration-damage-per-stack").eligibility is RuleEligibility.INELIGIBLE
+
+    # 4.2 non_stacking_group_id on all 6 team-unique damage W-Engines, and None on self-only 14104
+    assert _rule_by_suffix(_compile_for("wengine:12006", "character:1031"), "team-attack-buff").non_stacking_group_id == "wengine:12006:team-attack-buff"
+    assert _rule_by_suffix(_compile_for("wengine:14131", "character:1311"), "team-damage").non_stacking_group_id == "wengine:14131:team-damage"
+    assert _rule_by_suffix(_compile_for("wengine:14145", "character:1451"), "team-damage-buff").non_stacking_group_id == "wengine:14145:team-damage-buff"
+    assert _rule_by_suffix(_compile_for("wengine:14149", "character:1491"), "team-damage-buff").non_stacking_group_id == "wengine:14149:team-damage-buff"
+    assert _rule_by_suffix(_compile_for("wengine:14149", "character:1491"), "team-attack-buff").non_stacking_group_id == "wengine:14149:team-attack-buff"
+    brimstone = _compile_for("wengine:14104", "character:1041")
+    assert all(item.non_stacking_group_id is None for item in brimstone.rule_items)
+
+
+def test_wearer_event_modifiers_use_team_target_and_sharpened_crit_filters() -> None:
+    from core.types import DynamicIdentity, DynamicIdentityCondition, EffectTarget
+
+    # 1.2: _wearer_modifier / _ye_rules event effects use target=TEAM + DAMAGE_DEALER
+    for wengine_id, owner_id, suffix in (
+        ("wengine:13009", "character:1561", "target-anomaly-damage"),
+        ("wengine:14117", "character:1561", "ex-assist-damage-per-stack"),
+        ("wengine:14143", "character:1431", "resistance-ignore"),
+        ("wengine:14143", "character:1431", "veil"),
+    ):
+        caps = registration_for(owner_id).equipment_capabilities
+        res = compile_wengine(WEngineBuildInput(WEngineId(wengine_id), caps.character_id), owner_capabilities=caps)
+        rule = next(item for item in res.rule_items if item.rule_id.endswith(suffix))
+        for effect in rule.effects:
+            if effect.result.modifier_path.value.startswith("character."):
+                continue
+            assert effect.rule.target is EffectTarget.TEAM
+            assert effect.rule.condition == DynamicIdentityCondition(DynamicIdentity.DAMAGE_DEALER)
+
+    # 2.1: 14002 (CRIT_RATE) includes SHARPENED alongside DIRECT/PENETRATION;
+    # 14116 (CRIT_DAMAGE) only targets DIRECT/PENETRATION because Vanguard/Sharpened ignores in-combat crit damage
+    for wengine_id, owner_id, suffix, expected_types in (
+        (
+            "wengine:14116",
+            "character:1161",
+            "depression-target-stacks",
+            {DamageType.DIRECT, DamageType.PENETRATION},
+        ),
+        (
+            "wengine:14002",
+            "character:1031",
+            "target-crit-rate",
+            {DamageType.DIRECT, DamageType.PENETRATION, DamageType.SHARPENED},
+        ),
+    ):
+        caps = registration_for(owner_id).equipment_capabilities
+        res = compile_wengine(WEngineBuildInput(WEngineId(wengine_id), caps.character_id), owner_capabilities=caps)
+        rule = next(item for item in res.rule_items if item.rule_id.endswith(suffix))
+        dtype_filter = next(
+            f for f in rule.effects[0].rule.filters
+            if isinstance(f, AnyFilter) and all(isinstance(inner, DamageTypeFilter) for inner in f.filters)
+        )
+        assert {inner.damage_type for inner in dtype_filter.filters} == expected_types
+
+    # 2.4: 14140 十方锻星 physical-damage has no DamageType/DamageSubtype restriction
+    from core.application.element_scope import element_scope_filter
+
+    alice_caps = registration_for("character:1401").equipment_capabilities
+    alice_14140 = compile_wengine(
+        WEngineBuildInput(WENGINE_ALICE_ID, alice_caps.character_id),
+        owner_capabilities=alice_caps,
+    )
+    phys_rule = next(item for item in alice_14140.rule_items if item.rule_id.endswith("physical-damage"))
+    assert phys_rule.effects[0].rule.filters == (element_scope_filter(Element.PHYSICAL),)

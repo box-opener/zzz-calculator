@@ -22,7 +22,7 @@ _EX_TAGS = frozenset({DamageTag.SPECIAL_ATTACK, DamageTag.EX_SPECIAL_ATTACK})
 _CHAIN_TAGS = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOW_UP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 _BASIC_DUSK = MoveId("move:pyrois:basic-afterglow")
 _BASIC_DAYLIGHT = MoveId("move:pyrois:basic-daylight")

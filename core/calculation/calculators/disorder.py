@@ -44,11 +44,14 @@ from ..regions import (
     calculate_resistance_region,
 )
 from ..result import CalculationResult
+from ._historical_anomaly import record_penetration
 from .errors import InvalidCalculationContextError
 
 
 _SUPPORTED_MODIFIER_PATHS = frozenset(
     {
+        CalculationNode.DISORDER_BOUNCE_INDEX,
+        CalculationNode.DISORDER_STUN_FLOOR,
         CalculationNode.DISORDER_TRIGGER_DAMAGE_BONUS,
         CalculationNode.DISORDER_SETTLED_CONTRIBUTOR_DAMAGE_BONUS,
         CalculationNode.DISORDER_EXTRA_MULTIPLIER,
@@ -249,12 +252,9 @@ class DisorderDamageCalculator:
             unresolved.append(event.multiplier)
             disorder_multiplier = None
 
-        penetration_rate = _resolved_number(
-            damage_dealer.settlement_stats.penetration_rate,
-            unresolved,
-        )
-        penetration_flat = _resolved_number(
-            damage_dealer.settlement_stats.penetration_flat,
+        penetration_rate, penetration_flat = record_penetration(
+            record,
+            "disorder",
             unresolved,
         )
         initial_defense = _resolved_number(
@@ -347,12 +347,14 @@ class DisorderDamageCalculator:
                 ],
             )
         )
+        floor_bonus = modifiers[CalculationNode.DISORDER_STUN_FLOOR]
+        stun_bonus = modifiers[CalculationNode.ENEMY_STUN_VULNERABILITY]
+        if floor_bonus:
+            stun_bonus = max(stun_bonus, floor_bonus) if context.target_snapshot.is_stunned else floor_bonus
         vulnerability = calculate_broad_vulnerability_region(
             BroadVulnerabilityRegionInput(
-                is_stunned=context.target_snapshot.is_stunned,
-                stun_vulnerability=modifiers[
-                    CalculationNode.ENEMY_STUN_VULNERABILITY
-                ],
+                is_stunned=context.target_snapshot.is_stunned or floor_bonus > 0,
+                stun_vulnerability=stun_bonus,
                 normal_vulnerability=modifiers[
                     CalculationNode.ENEMY_NORMAL_VULNERABILITY
                 ],
@@ -378,6 +380,14 @@ class DisorderDamageCalculator:
             _node(
                 CalculationNode.ANOMALY_EFFECT_STRENGTH,
                 anomaly_effect_strength,
+            ),
+            _node(
+                CalculationNode.ANOMALY_RECORD_PENETRATION_RATE,
+                penetration_rate,
+            ),
+            _node(
+                CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT,
+                penetration_flat,
             ),
             _node(CalculationNode.DISORDER_TOTAL_MULTIPLIER, total_multiplier),
             _node(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
@@ -447,6 +457,8 @@ class PolarDisorderDamageCalculator:
                 "target snapshot does not match DamageEvent target"
             )
 
+        snapshots = _snapshot_index(context.character_snapshots)
+        damage_dealer = _required_snapshot(snapshots, event.metadata.damage_dealer)
         records = _record_index(context.history_records)
         record = records.get(event.history_record_source)
         unresolved: list[Unresolved] = []
@@ -486,6 +498,8 @@ class PolarDisorderDamageCalculator:
                     reason=UnresolvedReason.MISSING_DATA,
                     notes="selected anomaly record duration is missing",
                 ),
+                penetration_rate=damage_dealer.settlement_stats.penetration_rate,
+                penetration_flat=damage_dealer.settlement_stats.penetration_flat,
             )
         else:
             if record.target_enemy != event.metadata.target_enemy:
@@ -504,8 +518,6 @@ class PolarDisorderDamageCalculator:
                     "selected Polar anomaly record actor does not match its source identity"
                 )
 
-        snapshots = _snapshot_index(context.character_snapshots)
-        damage_dealer = _required_snapshot(snapshots, event.metadata.damage_dealer)
         if isinstance(event.crit_rule, Unresolved):
             unresolved.append(event.crit_rule)
         elif not isinstance(event.crit_rule, NoCritRule):
@@ -690,8 +702,12 @@ class PolarDisorderDamageCalculator:
             _node(CalculationNode.DAMAGE_BASE_VALUE, known_base),
         )
         unresolved.extend(post_result.unresolved)
+        index = modifiers[CalculationNode.DISORDER_BOUNCE_INDEX]
+        if index:
+            breakdown += (_node(CalculationNode.DISORDER_BOUNCE_INDEX, index),)
         return replace(
             post_result,
+            value=post_result.value * (0.5 ** index) if post_result.value is not None else None,
             breakdown=(
                 *breakdown,
                 *(

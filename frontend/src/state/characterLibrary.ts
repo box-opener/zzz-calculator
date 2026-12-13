@@ -36,10 +36,24 @@ export function filterCharacterCatalog<T extends CharacterLibraryEntry>(
   }));
 }
 
-/** The picker must never offer an already active team member as a duplicate. */
+/** A selected portrait is always available to deselect, even in a full team. */
 export function isCharacterSelectable(
   characterId: string,
   teamCharacterIds: readonly string[],
 ): boolean {
-  return !teamCharacterIds.includes(characterId);
+  return teamCharacterIds.includes(characterId) || teamCharacterIds.length < 3;
+}
+
+/** Empty slots stay in place during editing. Only occupied slots go to the calculator. */
+export function togglePortrait(slots: readonly string[], target: number | null, id: string) {
+  const next = [...slots];
+  const occupied = next.indexOf(id);
+  if (occupied !== -1) {
+    next[occupied] = "";
+    return { slots: next, target: occupied };
+  }
+  if (target === null || next[target] || !id) return { slots:next, target };
+  next[target] = id;
+  const empty = [(target+1)%3,(target+2)%3].find(i=>!next[i]);
+  return { slots: next, target: empty ?? null };
 }

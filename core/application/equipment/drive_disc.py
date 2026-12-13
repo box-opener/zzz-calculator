@@ -12,7 +12,7 @@ from core.application.scenario import ScenarioCondition
 from core.data.drive_discs.loader import (
     DRIVE_DISC_SET_IDS,
     SOURCE_PROVIDER,
-    SOURCE_VERSION,
+    source_version_for,
     load_drive_disc_record,
     source_url_for,
 )
@@ -21,6 +21,7 @@ from core.types import (
     BuildSource,
     BuildSourceType,
     BuildStatContribution,
+    CharacterId,
     CharacterStat,
     DriveDiscBuildInput,
     DriveDiscSetId,
@@ -78,7 +79,7 @@ def load_drive_disc_raw_record(set_id: DriveDiscSetId | str) -> DriveDiscRawReco
     payload = load_drive_disc_record(raw_id)
     if (
         payload.get("source_provider") != SOURCE_PROVIDER
-        or payload.get("source_version") != SOURCE_VERSION
+        or payload.get("source_version") != source_version_for(raw_id)
         or payload.get("source_url") != source_url_for(raw_id)
     ):
         raise ValueError(f"Drive Disc fixture source metadata is invalid: {raw_id}")
@@ -240,6 +241,7 @@ def compile_drive_discs(
     build_input: DriveDiscBuildInput,
     *,
     owner_capabilities: EquipmentOwnerCapabilities,
+    current_operator: CharacterId | None = None,
 ) -> DriveDiscBuildResolution:
     if owner_capabilities.character_id != build_input.equipped_character_id:
         raise ValueError("Drive Disc owner capabilities must match build owner")
@@ -320,6 +322,7 @@ def compile_drive_discs(
             count,
             build_input.equipped_character_id,
             owner_capabilities,
+            current_operator=current_operator,
         )
         rules.extend(compiled.rule_items)
         conditions.extend(compiled.scenario_conditions)

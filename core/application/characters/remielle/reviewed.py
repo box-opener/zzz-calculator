@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from core.types import CharacterId, DamageTag, Element, MoveId, SkillGroup
 
 from ...ids import ScenarioConditionId
@@ -22,8 +24,17 @@ VIRTUAL_LIGHTS_AVAILABLE = ScenarioConditionId(
 REFLECTION_STATE_ACTIVE = ScenarioConditionId(
     "condition:remielle:reflection-state-active"
 )
+PHASE_SHIFT_DAMAGE_ACTIVE = ScenarioConditionId("condition:remielle:phase-shift-damage-active")
 PHASE_SHIFT_ACTIVE = ScenarioConditionId("condition:remielle:phase-shift-active")
 ENEMY_PRISM_ACTIVE = ScenarioConditionId("condition:remielle:enemy-prism-active")
+
+def phase_damage_defaults(values: Mapping[str, bool | None]) -> dict[str, bool | None]:
+    """Older scenarios only described whether Remielle was in Phase Shift."""
+    result = dict(values)
+    if result.get(PHASE_SHIFT_ACTIVE) is True:
+        result.setdefault(PHASE_SHIFT_DAMAGE_ACTIVE, True)
+    return result
+
 
 _BASIC = frozenset({DamageTag.BASIC_ATTACK})
 _DASH = frozenset({DamageTag.DASH_ATTACK})
@@ -252,6 +263,8 @@ __all__ = [
     "ENEMY_PRISM_ACTIVE",
     "EX_SPECIAL_MOVE_ID",
     "PHASE_SHIFT_ACTIVE",
+    "PHASE_SHIFT_DAMAGE_ACTIVE",
+    "phase_damage_defaults",
     "QUICK_ASSIST_MOVE_ID",
     "REFLECTION_STATE_ACTIVE",
     "REMIELLE_ID",

@@ -38,6 +38,7 @@ from ._historical_anomaly import (
     fixed_multiplier,
     modifier_totals,
     node_value,
+    record_penetration,
     require_historical_context,
     resolved_number,
 )
@@ -46,6 +47,7 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = COMMON_MODIFIER_PATHS | frozenset(
     {
+        CalculationNode.DISCHARGE_CRIT_BONUS,
         CalculationNode.DISCHARGE_DAMAGE_BONUS,
         CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
     }
@@ -200,12 +202,9 @@ class DischargeDamageCalculator:
             record.record_id,
             unresolved,
         )
-        penetration_rate = resolved_number(
-            damage_dealer.settlement_stats.penetration_rate,
-            unresolved,
-        )
-        penetration_flat = resolved_number(
-            damage_dealer.settlement_stats.penetration_flat,
+        penetration_rate, penetration_flat = record_penetration(
+            record,
+            "discharge",
             unresolved,
         )
         initial_defense = resolved_number(
@@ -268,6 +267,7 @@ class DischargeDamageCalculator:
         assert source_anomaly_multiplier is not None
         assert crit_rate is not None
         assert crit_damage is not None
+        crit_damage += modifiers[CalculationNode.DISCHARGE_CRIT_BONUS]
         assert penetration_rate is not None
         assert penetration_flat is not None
         assert initial_defense is not None
@@ -280,7 +280,8 @@ class DischargeDamageCalculator:
         )
         discharge_bonus = calculate_discharge_damage_bonus_region(
             DischargeDamageBonusRegionInput(
-                modifiers[CalculationNode.DISCHARGE_DAMAGE_BONUS]
+                damage_bonus=modifiers[CalculationNode.DISCHARGE_DAMAGE_BONUS],
+                anomaly_damage_bonus=historical_anomaly_bonus - 1.0,
             )
         )
         defense = calculate_defense_region(
@@ -320,7 +321,6 @@ class DischargeDamageCalculator:
         assert vulnerability.value is not None
         final = (
             base_damage
-            * historical_anomaly_bonus
             * crit.value
             * discharge_bonus.value
             * defense.value
@@ -332,6 +332,14 @@ class DischargeDamageCalculator:
             value=final,
             breakdown=(
                 node_value(CalculationNode.ANOMALY_EFFECT_STRENGTH, effect_strength),
+                node_value(
+                    CalculationNode.ANOMALY_RECORD_PENETRATION_RATE,
+                    penetration_rate,
+                ),
+                node_value(
+                    CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT,
+                    penetration_flat,
+                ),
                 node_value(
                     CalculationNode.DISCHARGE_ORIGINAL_ANOMALY_MULTIPLIER,
                     source_anomaly_multiplier,
@@ -356,10 +364,8 @@ class DischargeDamageCalculator:
                     else ()
                 ),
                 node_value(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
-                node_value(
-                    CalculationNode.ANOMALY_DAMAGE_BONUS_REGION,
-                    historical_anomaly_bonus,
-                ),
+                node_value(CalculationNode.ANOMALY_CRIT_RATE, crit_rate),
+                node_value(CalculationNode.ANOMALY_CRIT_DAMAGE, crit_damage),
                 *crit.breakdown,
                 *discharge_bonus.breakdown,
                 *defense.breakdown,

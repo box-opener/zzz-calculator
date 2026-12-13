@@ -478,7 +478,7 @@ def test_remielle_special_flare_snapshots_level_pen_and_c6_quarter() -> None:
     assert breakdown["anomaly.luminance.special-source-multiplier"] == pytest.approx(0.3125)
     assert breakdown["anomaly.luminance.flare-cinema-multiplier"] == pytest.approx(1.12)
     assert breakdown["anomaly.luminance.multiplier"] == pytest.approx(
-        (1.8 + breakdown["anomaly.luminance.flare-ap-contribution"]) * 1.12
+        1.8 * (1 + 170 * 0.002) * 1.12
     )
     assert event["modes"]["expected"]["anomaly_effect_strength_trace"]["level"] == 30
 
@@ -656,7 +656,7 @@ def test_remielle_registry_compiles_equipment_build_without_an_engine() -> None:
     result = response.json()
     assert result["totals"]["expected"]["complete"] is True
     snapshot = result["resolved_character_snapshots"][0]
-    assert snapshot["stats"]["attack"] == pytest.approx(823.4626)
+    assert snapshot["stats"]["attack"] == 823
     event = result["events"][0]
     assert event["label"] == "普通攻击：蹁跹（四段）"
     assert event["element"] == Element.LUMINANCE.value
@@ -991,3 +991,150 @@ def test_mutation_coefficients_combine_base_multiplier_and_additive_bonuses() ->
     assert mutated.record.weighted_anomaly_effect_strength.value == pytest.approx(
         ordinary.record.weighted_anomaly_effect_strength.value * 1.40
     )
+
+
+def _feathered_fate_discs():
+    return [
+        {
+            "slot": slot,
+            "set_id": "drive-disc:34100",
+            "main_stat": main,
+            "substats": [
+                {"stat": stat, "roll_count": 2}
+                for stat in (
+                    "attack-percent" if slot == 2 else "attack-flat",
+                    "crit-rate", "crit-damage", "penetration-flat",
+                )
+            ],
+        }
+        for slot, main in enumerate(
+            ("hp-flat", "attack-flat", "defense-flat", "attack-percent"), 1
+        )
+    ]
+
+
+def test_feathered_fate_checks_agent_not_flow_and_only_buffs_flare():
+    owner = str(REMIELLE_ID)
+    teammate = "character:1641"
+    team = (owner, teammate)
+    discs = _feathered_fate_discs()
+    caps = equipment_capabilities_for_scene(REMIELLE_ID, team, team)
+    assert caps.native_element is Element.LUMINANCE
+    assert caps.possible_elements == frozenset({Element.FIRE})
+    api = TestClient(app)
+    def preview(wearer, operator, pieces=4):
+        response = api.post("/api/v1/drive-discs/preview", json={
+            "equipped_character_id": wearer,
+            "team_character_ids": team,
+            "formation_character_ids": team,
+            "current_operator": operator,
+            "discs": discs[:pieces],
+        })
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    view = preview(owner, owner)
+    assert len(view["rule_items"]) == 2
+    assert all(rule["enabled_by_default"] and rule["toggleable"] for rule in view["rule_items"])
+    window, = view["scenario_conditions"]
+    assert window["value"] and window["editable"]
+    assert all(not r["toggleable"] for r in preview(owner, owner, 3)["rule_items"])
+    other = preview(teammate, teammate)
+    assert [r["toggleable"] for r in other["rule_items"]] == [True, False]
+    payload = _rem_payload(
+        team=team, formation=team, move_entry_id="move-entry:character:1581:basic-vertical-rainbow",
+        source_slots=[{"slot_id": "slot-1", "kind": "ordinary-anomaly", "source_character_id": teammate}],
+        enabled_rules=tuple(r["rule_id"] for r in view["rule_items"]),
+    )
+    payload["character_builds"][owner]["drive_discs"] = discs
+
+    def calculate():
+        response = api.post("/api/v1/moves/calculate", json=payload)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["totals"]["expected"]["complete"]
+        return result
+
+    active = calculate()
+    payload["condition_values"][window["condition_id"]] = False
+    expired = calculate()
+    def proficiency(result):
+        return next(s["stats"]["anomaly_proficiency"] for s in result["resolved_character_snapshots"]
+                    if s["character_id"] == owner)
+    assert proficiency(active) - proficiency(expired) == pytest.approx(50)
+    direct, flare = active["events"]
+    assert direct["element"] == flare["element"] == "fire"
+    assert direct["modes"]["expected"]["value"] == expired["events"][0]["modes"]["expected"]["value"]
+    assert flare["modes"]["expected"]["value"] == pytest.approx(
+        expired["events"][1]["modes"]["expected"]["value"] * 1.15
+    )
+
+    off_field = preview(owner, teammate)
+    assert all(r["toggleable"] and not r["condition_ids"] for r in off_field["rule_items"])
+    payload.update(primary_character_id=teammate, supporting_character_ids=[owner],
+                   team_character_ids=[teammate, owner], condition_values={},
+                   move_entry_id="move-entry:character:1641:1641001")
+    payload.pop("luminance_source_slots")
+    assert proficiency(calculate()) == proficiency(active)
+
+
+@pytest.mark.parametrize("cinema,special,bonus", [(0, 12, .18), (0, 5, .075), (3, 12, .21), (5, 12, .24), (6, 16, .24)])
+def test_remielle_phase_shift_team_bonus_reads_special_and_outlasts_c1(cinema, special, bonus):
+    payload = _anomaly_source_payload(anomaly_count=2, cinema_level=cinema)
+    payload["compile_configs"][str(REMIELLE_ID)]["skill_levels"] = {"special-attack": special}
+    payload["enabled_rule_item_ids"] = [
+        "rule:character:1581:special:phase-shift-damage",
+        "rule:character:1581:cinema1:team-anomaly-damage-in-phase-shift",
+    ]
+
+    def damage(conditions):
+        payload["condition_values"] = conditions
+        response = client.post("/api/v1/moves/calculate", json=payload)
+        assert response.status_code == 200, response.text
+        return response.json()["totals"]["expected"]["value"]
+
+    baseline = damage({})
+    active = damage({"condition:remielle:phase-shift-active": True})
+    retained = damage({"condition:remielle:phase-shift-damage-active": True})
+    assert retained == pytest.approx(baseline * (1 + bonus))
+    assert active == pytest.approx(retained * (1.1 if cinema >= 1 else 1))
+    payload["enabled_rule_item_ids"] = []
+    assert damage({"condition:remielle:phase-shift-damage-active": True}) == pytest.approx(baseline)
+
+
+@pytest.mark.parametrize("source_kind", ["ordinary-anomaly", "special-entry"])
+def test_500_proficiency_doubles_vertical_rainbow_before_cinema(source_kind):
+    rem = str(REMIELLE_ID)
+    teammate = "character:1331"
+    team = (rem, teammate)
+    payload = _rem_payload(
+        team=team, formation=team, cinema=1,
+        move_entry_id="move-entry:character:1581:basic-vertical-rainbow",
+        source_slots=[dict(slot_id="slot-1", kind=source_kind,
+                           source_character_id=rem if source_kind == "special-entry" else teammate)],
+        enabled_rules=("rule:character:1581:core:flare-ap-multiplier",),
+    )
+    payload["character_builds"] = _anomaly_source_payload(anomaly_count=2)["character_builds"]
+
+    def query():
+        response = client.post("/api/v1/moves/calculate", json=payload)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["totals"]["expected"]["complete"]
+        direct, flare = result["events"]
+        return direct["modes"]["expected"], flare["modes"]["expected"]
+
+    direct, flare = query()
+    trace = {node["node"]:node["value"] for node in flare["calculation_breakdown"]}
+    assert trace["anomaly.luminance.base-multiplier"] == pytest.approx(1.6)
+    assert trace["anomaly.luminance.flare-ap-contribution"] == pytest.approx(1.0)
+    assert trace["anomaly.luminance.multiplier"] == pytest.approx(3.2)
+    payload["enabled_rule_item_ids"] = []
+    unbuffed_direct, unbuffed_flare = query()
+    assert flare["value"] == pytest.approx(2 * unbuffed_flare["value"])
+    assert direct["value"] == unbuffed_direct["value"]
+    payload["condition_values"] = {"condition:remielle:phase-shift-damage-active": True}
+    payload["enabled_rule_item_ids"] = ["rule:character:1581:special:phase-shift-damage"]
+    boosted_direct, boosted_flare = query()
+    assert boosted_direct["value"] == pytest.approx(unbuffed_direct["value"] * 1.18)
+    assert boosted_flare["value"] == pytest.approx(unbuffed_flare["value"] * 1.18)

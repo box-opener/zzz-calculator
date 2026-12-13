@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .base_stats import initial_crit_conversion
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -23,6 +25,7 @@ from core.application import (
 )
 from core.application.characters.dialyn import DIALYN_ID
 from core.application.characters.remielle import REMIELLE_ID
+from core.application.characters.remielle.reviewed import phase_damage_defaults
 from core.application.characters.seed import SEED_ID
 from core.application.characters.definition import CharacterCalculationDefinition
 from core.application.characters.templates import (
@@ -67,7 +70,7 @@ from core.application.moves import (
     MultiplierVariant,
 )
 from core.application.rules import CalculationRuleItem, RuleEligibility
-from core.application.scenario import ScenarioCondition
+from core.application.scenario import ScenarioCondition, WIND_WEATHERED
 from core.application.execution.modifiers import is_panel_modifier_path
 from core.application.execution.anomaly_source_profiles import (
     FULL_GAUGE_ANOMALY_PROFILE,
@@ -143,6 +146,7 @@ from core.presentation.registry import (
     equipment_capabilities_for_definition,
     compile_seed_with_resolved_partner,
     registration_for,
+    normalize_weathering,
     seed_attack_teammates,
     compile_registered_definition,
     effective_character_damage_element,
@@ -189,9 +193,20 @@ class _BuiltCharacterRecord:
 
 def calculate_payload(
     payload: Mapping[str, Any], *, substat_increment: tuple[str, DriveDiscStatKey] | None = None,
+    preview_rules: bool = False,
 ) -> dict[str, Any]:
     """Execute the three display modes and return one presentation response."""
 
+    # Ignore retired detonation inputs from previously saved Sunbringer drafts.
+    team = payload.get("team_character_ids")
+    if isinstance(team, (list, tuple)) and "character:1601" in team:
+        payload = dict(payload)
+        if isinstance(payload.get("parameter_values"), Mapping):
+            payload["parameter_values"] = dict(payload["parameter_values"])
+            payload["parameter_values"].pop("parameter:character:1601:stored", None)
+        old = tuple("rule:character:1601:" + key for key in ("stored", "detonate", "echo"))
+        if isinstance(payload.get("enabled_rule_item_ids"), (list, tuple, set, frozenset)):
+            payload["enabled_rule_item_ids"] = [r for r in payload["enabled_rule_item_ids"] if r not in old]
     payload = _normalize_nangongyu_discharge_conditions(payload)
 
     requested_move_entry_id = str(payload.get("move_entry_id", ""))
@@ -229,6 +244,24 @@ def calculate_payload(
     definitions = _compile_definitions(payload)
     definitions = _apply_soldier0_anby_potential_identity(definitions, payload)
     definitions = _without_static_vivian_blossom_placeholder(definitions)
+    turbulence_mode = payload.get("turbulence_mode", "auto")
+    if turbulence_mode not in ("auto", "full", "remaining"):
+        raise ValueError("未知的乱流触发顺序")
+    if turbulence_mode != "auto":
+        # Both trigger orders are valid. The Wind-second branch cannot
+        # require the target to have already been Weathered.
+        definitions = tuple(
+            replace(d, rule_items=tuple(
+                replace(rule, condition_ids=())
+                if rule.rule_id in {
+                    "rule:character:1561:core:wind-triggered-turbulence-candidate",
+                    "rule:character:1621:turbulence",
+                    "rule:character:1631:turbulence",
+                }
+                else rule for rule in d.rule_items
+            )) if d.base_element is Element.WIND else d
+            for d in definitions
+        )
     endgame_scene = None
     if payload.get('endgame_selection') is not None:
         from core.presentation.endgame import resolve_selection
@@ -294,10 +327,11 @@ def calculate_payload(
     if current_operator not in set(team_ids):
         raise ValueError("current_operator must be a team member")
 
-    build_records = (
-        _build_records(view_request.character_builds, definitions)
-        if substat_increment is None
-        else _build_records(view_request.character_builds, definitions, substat_increment=substat_increment)
+    build_records = _build_records(
+        view_request.character_builds, definitions,
+        current_operator=current_operator,
+        enabled_rules=payload.get("enabled_rule_item_ids"),
+        substat_increment=substat_increment,
     )
     definitions = _resolve_seed_core_partner(
         definitions,
@@ -406,13 +440,33 @@ def calculate_payload(
             LuminanceFlareDamageEventTemplate,
         )
     )
+    remaining_seconds = None
+    if turbulence_mode != "auto" and (
+        selected_move is None or selected_move.main_damage_event.damage_type != DamageType.DISORDER
+        or selected_move.main_damage_event.element is None
+        or not any(d.base_element == Element.WIND for d in definitions)
+    ):
+        raise ValueError("乱流需要非风属性的普通紊乱入口和风属性队员")
+    if selected_move and selected_move.main_damage_event.damage_type == DamageType.DISORDER:
+        raw_seconds = payload.get("turbulence_remaining_seconds")
+        if turbulence_mode == "remaining" and raw_seconds is not None:
+            if isinstance(raw_seconds, bool) or not isinstance(raw_seconds, (float, int)):
+                raise ValueError("请填写乱流剩余秒数")
+            remaining_seconds = float(raw_seconds)
+        elif turbulence_mode != "full":
+            parameter_id = selected_move.multiplier_variants[0].parameter_value_id
+            if parameter_id is not None and parameter_id in payload.get("parameter_values", {}):
+                parameter = next(p for p in scenario.parameters if p.parameter_id == parameter_id)
+                if parameter.value is not None:
+                    units = 2 if "半秒" in parameter.label + parameter.original_text else 1
+                    remaining_seconds = parameter.value / units
     remielle_flare_child_entry_id = REMIELLE_FLARE_PARENT_TO_ENTRY.get(move_entry_id)
     source_choices = (
         view_request.luminance_source_slots
         if is_remielle_flare or remielle_flare_child_entry_id is not None
         else ()
     )
-    for mode in (
+    for mode in (CritDisplayMode.EXPECTED,) if preview_rules else (
         CritDisplayMode.NON_CRIT,
         CritDisplayMode.EXPECTED,
         CritDisplayMode.FULL_CRIT,
@@ -425,6 +479,7 @@ def calculate_payload(
                 definition=primary,
                 supporting_definitions=definitions[1:],
                 move_entry_id=MoveEntryId(request_entry_id),
+                turbulence_remaining_seconds=remaining_seconds,
                 scenario=scenario,
                 battle_state_id=BattleStateId(
                     str(payload.get("battle_state_id", "battle:ui"))
@@ -481,12 +536,24 @@ def calculate_payload(
                 request = make_request(request_entry_id, choice)
                 slot_requests.append(request)
                 slot_executions.append(calculate_move(request))
+        if preview_rules:
+            from .rule_preview import preview_move_rules
+            return preview_move_rules(
+                slot_requests, slot_executions,
+                initial_builds=lambda enabled: _build_records(
+                    view_request.character_builds, definitions,
+                    current_operator=current_operator, enabled_rules=enabled,
+                ),
+                scene_controls=endgame_scene["compiled"].controls if endgame_scene else (),
+            )
         requests[mode] = slot_requests[0]
         executions[mode] = _merge_source_slot_executions(
             slot_executions,
             move_entry_id=MoveEntryId(move_entry_id),
             crit_display_mode=mode,
         )
+    if turbulence_mode != "auto" and not executions[CritDisplayMode.EXPECTED].turbulence_candidates:
+        raise ValueError("未生成乱流，请检查风属性角色的乱流规则与异常记录")
     source_labels = {
         str(rule.rule_id): rule.display_name
         for definition in definitions
@@ -1262,6 +1329,11 @@ def _compile_definitions(
         if not isinstance(config, Mapping):
             raise ValueError(f"compile config must be an object: {character_id}")
         compile_values = dict(config)
+        if character_id in {"character:1621", "character:1661"}:
+            builds = payload.get("character_builds", {})
+            build = builds.get(character_id, {}) if isinstance(builds, Mapping) else {}
+            if isinstance(build, Mapping):
+                compile_values["character_level"] = build.get("level", 60)
         if character_id in {str(DIALYN_ID), str(REMIELLE_ID)}:
             compile_values["formation_character_ids"] = formation_ids
         definitions.append(
@@ -1713,12 +1785,17 @@ def _presentation_request(
         raise ValueError("Luminance source slots require Remielle as current operator")
     raw_polar_source = payload.get("polarity_anomaly_source")
     polarity_source_choice: AnomalySourceChoice | None = None
-    if primary_id == "character:1221" or nangong_polar_source_available:
+    kafka_chain = (
+        "character:1651" in team_ids
+        and selected_conditions.get("condition:character:1651:chain-ready") is True
+        and selected_conditions.get("condition:character:1651:target-has-anomaly") is True
+    )
+    if primary_id in {"character:1221", "character:1651"} or kafka_chain or nangong_polar_source_available:
         source_spec = raw_polar_source
         if source_spec is None:
             source_spec = {
                 "source_character_id": (
-                    "character:1511"
+                    "character:1651" if kafka_chain else "character:1511"
                     if nangong_polar_source_available
                     else primary_id
                 )
@@ -1754,7 +1831,7 @@ def _presentation_request(
         )
     elif raw_polar_source not in (None, {}, ()):
         raise ValueError(
-            "polarity_anomaly_source is only valid for Yanagi or a direct hit that can trigger Nangong Yu's Polar Disorder"
+            "polarity_anomaly_source is only valid for Yanagi, Kafka or a direct hit that can trigger Nangong Yu's Polar Disorder"
         )
     raw_burnice_source = payload.get("burnice_anomaly_source")
     burnice_source_choice: AnomalySourceChoice | None = None
@@ -1879,7 +1956,12 @@ def _presentation_request(
             }
         )
     )
-    if aria_discharge_triggered or nangong_discharge_triggered or promeia_discharge_triggered:
+    phoenix_triggered = (
+        primary_id == "character:1641"
+        and move_entry_id in {"move-entry:character:1641:1641005", "move-entry:character:1641:1641019"}
+        and selected_conditions.get("condition:character:1641:target-has-anomaly") is True
+    )
+    if aria_discharge_triggered or nangong_discharge_triggered or promeia_discharge_triggered or phoenix_triggered:
         source_spec = raw_discharge_source
         if source_spec is None:
             source_spec = {"source_character_id": primary_id}
@@ -1926,7 +2008,7 @@ def _presentation_request(
         )
         if not nangong_voice_entry:
             raise ValueError(
-                "discharge_anomaly_source requires a triggered Aria, Nangong Yu, or Promeia Discharge"
+                "discharge_anomaly_source requires a triggered Aria, Nangong Yu, Promeia or Phoenix Discharge"
             )
     return MoveCalculationViewRequest(
         primary_character_id=primary_id,
@@ -2001,7 +2083,8 @@ def _parse_drive_discs(raw_value: object) -> tuple[EquippedDriveDisc, ...]:
 def _build_records(
     builds: tuple[CharacterBuildInput, ...],
     definitions: tuple[CharacterCalculationDefinition, ...],
-    *, substat_increment: tuple[str, DriveDiscStatKey] | None = None,
+    *, current_operator: CharacterId | None = None, enabled_rules=None,
+    substat_increment: tuple[str, DriveDiscStatKey] | None = None,
 ) -> tuple[_BuiltCharacterRecord, ...]:
     records = []
     definitions_by_character = {
@@ -2088,6 +2171,7 @@ def _build_records(
         if build.drive_discs:
             drive = compile_drive_discs(
                 DriveDiscBuildInput(character_id, build.drive_discs),
+                current_operator=current_operator,
                 owner_capabilities=equipment_capabilities_for_definition(
                     definitions_by_character[character_id]
                 ),
@@ -2108,6 +2192,7 @@ def _build_records(
                 mode=BuildMode.EQUIPMENT_BUILD,
                 base_stats=base_stats,
                 contributions=contributions,
+                initial_crit_conversion=initial_crit_conversion(character_id, enabled_rules),
             ),
             rule_items=rule_items,
         )
@@ -2269,6 +2354,8 @@ def _scenario(
     ):
         raise ValueError("condition_values and parameter_values must be objects")
     condition_values = dict(condition_values)
+    if any(d.character_id == REMIELLE_ID for d in definitions):
+        condition_values = phase_damage_defaults(condition_values)
     known_condition_ids = {
         condition.condition_id
         for definition in definitions
@@ -2277,6 +2364,17 @@ def _scenario(
     known_condition_ids.update(
         condition.condition_id for condition in additional_scenario_conditions
     )
+    if WIND_WEATHERED.condition_id in known_condition_ids:
+        condition_values = normalize_weathering(condition_values)
+        # In auto mode an omitted switch uses the spec's default Wind
+        # replacement for ordinary Disorder. Explicit False always wins.
+        if payload.get("turbulence_mode", "auto") == "auto" and any(
+            entry.entry_id == payload.get("move_entry_id")
+            and entry.main_damage_event.damage_type == DamageType.DISORDER
+            and entry.main_damage_event.element not in (None, Element.WIND)
+            for entry in definitions[0].move_entries
+        ):
+            condition_values.setdefault(WIND_WEATHERED.condition_id, True)
     known_parameter_ids = {
         parameter.parameter_id
         for definition in definitions
@@ -2345,6 +2443,10 @@ def _scenario(
         Element.LIESHUANG: "rule:character:1541:extra-ability:frost-chill-duration",
     }
     selected_entry_id = str(payload.get("move_entry_id", ""))
+    if selected_entry_id == "move-entry:character:1641:disorder":
+        duration_extra_rule_ids[Element.FIRE] = "rule:character:1641:burn"
+    if selected_entry_id == "move-entry:character:1651:disorder":
+        duration_extra_rule_ids[Element.ELECTRIC] = "rule:character:1651:shock"
     selected_disorder_variant = next(
         (
             variant
@@ -2353,7 +2455,7 @@ def _scenario(
             if str(entry.entry_id) == selected_entry_id
             and entry.main_damage_event.damage_type is DamageType.DISORDER
             and entry.main_damage_event.element
-            in {Element.ETHER, Element.XUANMO, Element.ICE, Element.LIESHUANG}
+            in duration_extra_rule_ids
             and len(entry.multiplier_variants) == 1
             for variant in entry.multiplier_variants
             if variant.parameter_value_id is not None
@@ -2439,7 +2541,7 @@ def _scenario(
                         else 10
                     )
                     duration_seconds = base_duration_seconds + (
-                        3 if selected_duration_extra_enabled else 0
+                        (2 if selected_duration_element is Element.FIRE else 3) if selected_duration_extra_enabled else 0
                     )
                     maximum = duration_seconds * duration_units_per_second
                     parameter_key = str(parameter.parameter_id)

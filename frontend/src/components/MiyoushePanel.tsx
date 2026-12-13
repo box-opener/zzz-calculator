@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import PortraitChoice, { type Portrait } from "./PortraitChoice";
 import MiyousheQrLogin from "./MiyousheQrLogin";
 import MiyousheVerification from "./MiyousheVerification";
 import { parseRecordVerification, type RecordVerification } from "../state/miyousheVerification";
@@ -16,9 +17,12 @@ type Props = {
   supportedCharacterIds: string[];
   onLoad: (configuration: CharacterConfig, character: MiyousheCharacter) => void;
   defaultExpanded?: boolean;
+  portraits?: Portrait[];
+  team?: string[];
+  onRemove?: (id:string) => void;
 };
 
-export default function MiyoushePanel({ catalog, ready, supportedCharacterIds, onLoad, defaultExpanded = false }: Props) {
+export default function MiyoushePanel({ catalog, ready, supportedCharacterIds, onLoad, defaultExpanded = false, portraits = [], team = [], onRemove }: Props) {
   const [uid, setUid] = useState("");
   const [cookie, setCookie] = useState("");
   const [loginMode, setLoginMode] = useState<"qr" | "cookie">("qr");
@@ -113,6 +117,8 @@ export default function MiyoushePanel({ catalog, ready, supportedCharacterIds, o
   return <details className="miyoushe-panel" open={defaultExpanded}>
     <summary>从米游社加载我的角色</summary>
     <p className="roster-hint">可使用米游社 App 扫码或手动 Cookie 获取国服角色。本地资料只读，再次获取会覆盖对应账号资料。加载后编辑的是独立副本，可另存为配置文件。登录凭据不保存到本地。</p>
+    <details className="profile-login" open={!profiles.length || verifying || Boolean(verification)}>
+      <summary>获取或更新米游社资料</summary>
     <form onSubmit={(e) => { e.preventDefault(); void fetchCharacters(); }} className="miyoushe-form">
       <div className="miyoushe-actions" role="tablist" aria-label="米游社登录方式">
         {(["qr", "cookie"] as const).map((mode) => <button key={mode} type="button" role="tab" aria-selected={loginMode === mode}
@@ -138,6 +144,7 @@ export default function MiyoushePanel({ catalog, ready, supportedCharacterIds, o
         <button className="secondary-button" type="button" disabled={busy} onClick={clearSaved}>清除本地资料</button>
       </div>
     </form>
+    </details>
     {message && <p className={`miyoushe-message ${failed ? "error" : ""}`} role={failed ? "alert" : "status"}>{message}</p>}
     {verification && <MiyousheVerification key={verification.verification_id} verification={verification} onBusyChange={setVerifying}
       onSuccess={(data) => { try { saveProfile(data); } catch { setFailed(true); setMessage("获取结果无法加载，请重新获取角色。"); setVerification(null); } }}
@@ -149,16 +156,26 @@ export default function MiyoushePanel({ catalog, ready, supportedCharacterIds, o
       {active && <>
         <p className="roster-hint">获取时间：{new Date(active.fetched_at).toLocaleString("zh-CN")}</p>
         {active.characters.length === 0 && <p className="muted">此账号未返回角色，请检查 UID 与战绩设置。</p>}
-        <div className="miyoushe-characters">
-          {sortCharactersById(active.characters).map((c) => <article key={c.character_id}>
-            <div><strong>{c.display_name}</strong><small>{c.level ?? "?"}级 · {c.cinema ?? "?"}影</small>
-              {c.issues.map((issue, i) => <p key={i} className="roster-hint">{issue}</p>)}
-              {!supportedCharacterIds.includes(c.character_id) && <p className="roster-hint">此版本尚未支持该角色。</p>}
-            </div>
-            <button className="secondary-button" type="button" disabled={!ready || busy || !c.configuration || !supportedCharacterIds.includes(c.character_id)} onClick={() => {
-              if (c.configuration) { onLoad(createMiyousheDraft(c.configuration), c); setFailed(false); setMessage(`已加载 ${c.display_name} 的配置副本，本地资料保持不变。`); }
-            }}>加载到当前槽位</button>
-          </article>)}
+        <div className="portrait-grid">
+          {sortCharactersById(active.characters).map(c => {
+            const portrait = portraits.find(item=>item.character_id===c.character_id);
+            const slot = team.indexOf(c.character_id);
+            if (!portrait || !supportedCharacterIds.includes(c.character_id)) {
+              return <div key={c.character_id} className="roster-hint">{c.display_name} · 暂未支持</div>;
+            }
+            return <PortraitChoice key={c.character_id} character={portrait} slot={slot}
+              detail={`${c.level ?? "?"} 级 · ${c.cinema ?? "?"} 影`}
+              issue={c.issues.join("，")}
+              disabled={!ready || busy || (slot<0 && (!c.configuration || team.filter(Boolean).length===3))}
+              onPick={() => {
+                if (slot>=0 && onRemove) { onRemove(c.character_id);setMessage("");return; }
+                if (c.configuration) {
+                  onLoad(createMiyousheDraft(c.configuration), c);
+                  setFailed(false);
+                  setMessage(`已加载 ${c.display_name}，本地资料保持不变。`);
+                }
+              }} />;
+          })}
         </div>
       </>}
     </>}

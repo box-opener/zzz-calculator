@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from ...element_scope import ATTACK_HIT_TYPES, EXCLUDE_DERIVED_SHARPENED
 from core.types import (
     AnyFilter,
     BattleEventKind,
@@ -591,6 +592,8 @@ def _lightning_event(
             event_kind=BattleEventKind.DAMAGE,
             event_template_id=template_ref.template_id,
             unique_per_source_event=unique_per_source_event,
+            # All hits in this static move share one support-entry fact.
+            once_per_move=trigger is not None,
         ),
     )
     derived = DerivedDamageEventTemplateRef(
@@ -1008,12 +1011,8 @@ def compile_yixuan(
         percent=c1_lightning,
         unique_per_source_event=True,
         filters=(
-            AnyFilter(
-                (
-                    DamageTypeFilter(DamageType.DIRECT),
-                    DamageTypeFilter(DamageType.PENETRATION),
-                )
-            ),
+            ATTACK_HIT_TYPES,
+            EXCLUDE_DERIVED_SHARPENED,
             NotFilter(CreatedByEffectFilter(_LIGHTNING_C1_EFFECT_ID)),
             NotFilter(EventTemplateIdFilter(_LIGHTNING_C1_SELECTION_TEMPLATE_ID)),
         ),

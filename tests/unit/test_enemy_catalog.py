@@ -18,11 +18,11 @@ def test_guardian_defaults_follow_source_growth_and_damage_resistance_not_buildu
 
 def test_catalog_preserves_enemy_variants_and_missing_source_fields():
     data=enemy_catalog()
-    assert data['source_version']=='3.2'
-    assert len(data['enemies'])==306
-    assert all(e['source_url'].startswith('https://static.nanoka.cc/zzz/3.2/zh/monster/') for e in data['enemies'])
+    assert data['source_version']=='3.4'
+    assert len(data['enemies'])==321
+    assert all(e['source_url'].startswith('https://static.nanoka.cc/zzz/3.4/zh/monster/') for e in data['enemies'])
     guardian=next(e for e in data['enemies'] if e['enemy_id']=='enemy:300021')
-    assert {v['variant_id'] for v in guardian['variants']}=={'11051','11052'}
+    assert {v['variant_id'] for v in guardian['variants']}=={'11051','11052','32012'}
     assert next(e for e in data['enemies'] if e['enemy_id']=='enemy:10021')['variants']==[]
 
 

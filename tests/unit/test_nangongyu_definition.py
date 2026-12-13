@@ -765,5 +765,5 @@ def test_polar_source_api_accepts_only_matching_team_direct_triggers() -> None:
         conditions=active_anomaly,
         polar_source={"source_character_id": "character:1221", "element": "electric"},
     )
-    with pytest.raises(ValueError, match="only valid for Yanagi or a direct hit"):
+    with pytest.raises(ValueError, match="only valid for Yanagi, Kafka or a direct hit"):
         calculate_payload(invalid_source)

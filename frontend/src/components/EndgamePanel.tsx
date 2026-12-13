@@ -8,10 +8,11 @@ async function request<T>(url:string, options:RequestInit={}):Promise<T> {
   if (!response.ok) throw new Error(value.diagnostics?.[0]?.message ?? '终局数据读取失败');
   return value;
 }
-type Props={mode:EndgameMode;teamPayload:Record<string,unknown>;enemyOverrides:EnemyOverrides;
+type Props={visibleRules?:string[];visibleControls?:string[];initialSelection?:EndgameSelection|null;mode:EndgameMode;teamPayload:Record<string,unknown>;enemyOverrides:EnemyOverrides;
   onChange:(selection:EndgameSelection|null,editor:EndgameEditor|null)=>void};
 
-export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:Props) {
+export default function EndgamePanel({visibleRules,visibleControls,initialSelection,mode,teamPayload,enemyOverrides,onChange}:Props) {
+  const restored=useRef(initialSelection?.mode===mode ? initialSelection : null);
   const [seasons,setSeasons]=useState<EndgameSeason[]>([]);
   const [seasonId,setSeasonId]=useState('');
   const [detail,setDetail]=useState<EndgameDetail|null>(null);
@@ -31,7 +32,7 @@ export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:
   useEffect(()=>{
     const controller=new AbortController();setIssue('');setSeasons([]);setSeasonId('');setDetail(null);setSelection(null);notify.current(null,null);
     request<{seasons:EndgameSeason[]}>(`/api/v1/endgame/seasons?mode=${mode}`,{signal:controller.signal})
-      .then(data=>{setSeasons(data.seasons);setSeasonId(defaultSeason(data.seasons));})
+      .then(data=>{setSeasons(data.seasons);setSeasonId(data.seasons.some(s=>s.season_id===restored.current?.season_id && restored.current.mode===mode) ? restored.current!.season_id : defaultSeason(data.seasons));})
       .catch(e=>{if(!controller.signal.aborted)setIssue(e.message);});
     return ()=>controller.abort();
   },[mode]);
@@ -42,7 +43,7 @@ export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:
       .then(data=>{
         const pending=imported.current;
         if(pending && pending.selection.season_id===seasonId && pending.snapshot_sha256!==data.snapshot_sha256)throw new Error('场景快照摘要与当前数据不同，无法保证重现');
-        setDetail(data);setSelection(pending?.selection.season_id===seasonId?pending.selection:selectStage(data));imported.current=null;
+        setDetail(data);setSelection(pending?.selection.season_id===seasonId?pending.selection:restored.current?.season_id===seasonId && restored.current.mode===mode ? restored.current : selectStage(data));restored.current=null;imported.current=null;
       }).catch(e=>{if(!controller.signal.aborted)setIssue(e.message);})
       .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return ()=>controller.abort();
@@ -92,12 +93,12 @@ export default function EndgamePanel({mode,teamPayload,enemyOverrides,onChange}:
     {issue && <p role="alert" className="incomplete">{issue}</p>}
     {editor && !busy && <>
       <p className="control-section-hint">目标最大生命值 {editor.provenance.maximum_hp.toLocaleString()} · 等级 {editor.enemy.level} · 防御 {editor.enemy.initial_defense?.toFixed(2)??'未提供'}</p>
-      {editor.controls.map(control=>control.maximum===1?<label className="check-field" key={control.key}><span>{control.label}</span><input type="checkbox" checked={(selection?.states?.[control.key]??0)>0} onChange={e=>patch({states:{...selection?.states,[control.key]:e.target.checked?1:0}})}/></label>:<NumberField key={control.key} label={control.label} value={selection?.states?.[control.key]??0} integer min={0} max={control.maximum} helper={`当前层数 0–${control.maximum}`} onCommit={value=>patch({states:{...selection?.states,[control.key]:value}})}/>)}
+      {editor.controls.filter(control=>!visibleControls || visibleControls.includes(control.key)).map(control=>control.maximum===1?<label className="check-field" key={control.key}><span>{control.label}</span><input type="checkbox" checked={(selection?.states?.[control.key]??0)>0} onChange={e=>patch({states:{...selection?.states,[control.key]:e.target.checked?1:0}})}/></label>:<NumberField key={control.key} label={control.label} value={selection?.states?.[control.key]??0} integer min={0} max={control.maximum} helper={`当前层数 0–${control.maximum}`} onCommit={value=>patch({states:{...selection?.states,[control.key]:value}})}/>)}
       <details><summary>场地原文与计算范围</summary>{editor.buffs.map(b=><div className="endgame-buff-text" key={b.buff_id}><strong>{b.title}</strong><p>{b.text}</p></div>)}
         {[...new Set(editor.clauses.filter(c=>c.status!=='implemented').map(c=>c.message))].map(message=><p className="control-section-hint" key={message}>{message}</p>)}
         <p className="control-section-hint">计分、回能、积蓄耗时与持续时间不模拟。未知条款只影响与其匹配的伤害；锐化条款不会代替贯穿伤害。</p>
       </details>
-      <details><summary>场地规则开关（对照计算）</summary>{editor.rules.map(rule=><label className="check-field" key={rule.rule_id}><span>{rule.label}</span><input type="checkbox" checked={!selection?.disabled_rules?.includes(rule.rule_id)} onChange={e=>patch({disabled_rules:e.target.checked?(selection?.disabled_rules??[]).filter(id=>id!==rule.rule_id):[...selection?.disabled_rules??[],rule.rule_id]})}/></label>)}</details>
+      <details hidden={!editor.rules.some(rule=>!visibleRules || visibleRules.includes(rule.rule_id))}><summary>场地规则开关（对照计算）</summary>{editor.rules.filter(rule=>!visibleRules || visibleRules.includes(rule.rule_id)).map(rule=><label className="check-field" key={rule.rule_id}><span><small className="source-chip" data-kind="场地">场地 · {rule.source_label}</small>{rule.label}</span><input type="checkbox" checked={!selection?.disabled_rules?.includes(rule.rule_id)} onChange={e=>patch({disabled_rules:e.target.checked?(selection?.disabled_rules??[]).filter(id=>id!==rule.rule_id):[...selection?.disabled_rules??[],rule.rule_id]})}/></label>)}</details>
     </>}
     <div className="enemy-picker-actions"><button type="button" className="secondary-button" disabled={!editor||busy} onClick={exportScene}>导出场景</button><button type="button" className="secondary-button" onClick={()=>inputRef.current?.click()}>导入场景</button><input ref={inputRef} type="file" accept=".json,application/json" hidden onChange={e=>{const file=e.target.files?.[0];if(file)void importScene(file);e.target.value='';}}/></div>
     <p className="control-section-hint">场景文件保存目标、Buff、状态与属性覆写。队伍和装备沿用当前配置。</p>

@@ -21,7 +21,7 @@ include = ["core*", "web*"]
 "core.data.wengines" = ["*.json"]
 "core.data.drive_discs" = ["*.json"]
 "core.data.enemies" = ["*.json"]
-"core.data.endgame" = ["3.2/*.json", "3.2/boss/*.json", "3.2/shiyu/*.json"]
+"core.data.endgame" = ["3.4/*.json", "3.4/boss/*.json", "3.4/shiyu/*.json"]
 "core.application.endgame" = ["reviewed-evidence.json"]
 
 [tool.pytest.ini_options]

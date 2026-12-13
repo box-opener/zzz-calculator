@@ -261,7 +261,9 @@ class PenetrationDamageCalculator:
         assert base_resistance is not None
 
         force = calculate_penetration_force(
-            PenetrationForceInput(
+            PenetrationForceInput.for_source(
+                base_source.character_id,
+                context.initial_character_snapshots,
                 current_attack=current_attack,
                 current_max_hp=current_max_hp,
                 additional_force=modifiers[CalculationNode.PENETRATION_FORCE_BONUS],

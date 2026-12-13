@@ -5,7 +5,7 @@ from enum import StrEnum
 import math
 
 from core.calculation import CalculationResult
-from core.types import DamageSubtype, DamageType, Element
+from core.types import CalculationNode, DamageSubtype, DamageType, Element, Resolved
 
 from .diagnostics import CalculationDiagnostic
 from .ids import DamageEventSemanticId, MoveEntryId
@@ -47,6 +47,7 @@ class DamageEventCalculationOutput:
     diagnostics: tuple[CalculationDiagnostic, ...] = ()
     repeat_count: int = 1
     crit_capability: CritCapability = CritCapability.STANDARD
+    dealer_id: str | None = None
 
     def __post_init__(self) -> None:
         if not str(self.semantic_id) or not self.label.strip():
@@ -60,6 +61,17 @@ class DamageEventCalculationOutput:
             raise ValueError(
                 "non-calculated events cannot carry a formal numeric result"
             )
+
+    @property
+    def ember_gain(self) -> float | None:
+        """Per-event total, kept separate from damage and from damage-based procs."""
+        if self.result is None or self.result.value is None:
+            return None
+        return next((
+            node.value.value * self.repeat_count
+            for node in self.result.breakdown
+            if node.node is CalculationNode.EMBER_GAIN and isinstance(node.value, Resolved)
+        ), 0.0)
 
     @property
     def known_value(self) -> float | None:
@@ -78,6 +90,12 @@ class MoveCalculationOutput:
     known_total: float | None
     complete: bool
     diagnostics: tuple[CalculationDiagnostic, ...] = ()
+
+    @property
+    def ember_gain(self) -> float | None:
+        if not self.complete:
+            return None
+        return sum(event.ember_gain or 0.0 for event in self.events)
 
     def __post_init__(self) -> None:
         event_ids = tuple(item.semantic_id for item in self.events)

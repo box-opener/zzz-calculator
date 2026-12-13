@@ -434,7 +434,7 @@ def test_hugo_current_team_attack_and_chain_additional_ability_scopes() -> None:
             item for item in result["resolved_character_snapshots"]
             if item["character_id"] == str(HUGO_ID)
         )
-        assert snapshot["stats"]["attack"] == pytest.approx(panel["attack"] + bonus)
+        assert snapshot["stats"]["attack"] == pytest.approx(int(panel["attack"]) + bonus)
 
     chain_base = _calculate(
         _payload("move-entry:character:1291:chain-attack", supporting=("character:1141",))
@@ -452,7 +452,7 @@ def test_hugo_current_team_attack_and_chain_additional_ability_scopes() -> None:
     )
 
 
-def test_hugo_cinema4_current_ice_resistance_ignore_is_own_ice_damage_only() -> None:
+def test_hugo_cinema4_current_ice_resistance_ignore_is_own_direct_ice_damage_only() -> None:
     base = _calculate(
         _payload("move-entry:character:1291:special", cinema=4, resistance=0.25)
     )
@@ -492,7 +492,7 @@ def test_hugo_cinema4_current_ice_resistance_ignore_is_own_ice_damage_only() -> 
                 resistance=0.25,
             )
         )
-        assert _breakdown(own["events"][0], "resistance.damage-ignore") == pytest.approx(0.12)
+        assert _breakdown(own["events"][0], "resistance.damage-ignore") == pytest.approx(0.0)
 
     peer_builds = {
         "character:1141": {"level": 60, "build_mode": "equipment-build", "base_stats": _panel_stats("character:1141"), "drive_discs": []},

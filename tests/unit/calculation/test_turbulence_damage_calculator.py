@@ -30,6 +30,7 @@ from tests.unit.calculation._historical_anomaly_helpers import (
     metadata,
     modifier,
     record,
+    snapshot,
     target,
 )
 
@@ -59,11 +60,13 @@ def test_turbulence_golden_and_wind_trigger_identity() -> None:
     values = breakdown(result)
 
     assert event.wind_anomaly_triggerer != history.anomaly_triggerer
-    assert result.value == pytest.approx(46200.0)
+    assert result.value == pytest.approx(45500.0)
     assert values[CalculationNode.TURBULENCE_TOTAL_MULTIPLIER] == 8.75
-    assert values[CalculationNode.ANOMALY_DAMAGE_BONUS_REGION] == 1.2
+    assert values[CalculationNode.ANOMALY_DAMAGE_BONUS] == pytest.approx(0.2)
+    assert values[CalculationNode.TURBULENCE_DAMAGE_BONUS] == pytest.approx(0.1)
+    assert values[CalculationNode.ANOMALY_DAMAGE_BONUS_REGION] == pytest.approx(1.3)
     assert values[CalculationNode.TURBULENCE_CRIT_REGION] == 1.0
-    assert values[CalculationNode.TURBULENCE_DAMAGE_BONUS_REGION] == 1.1
+    assert CalculationNode.TURBULENCE_DAMAGE_BONUS_REGION not in values
 
 
 def test_turbulence_inherits_only_explicitly_inheritable_crit() -> None:
@@ -86,7 +89,7 @@ def test_turbulence_inherits_only_explicitly_inheritable_crit() -> None:
         )
     )
 
-    assert result.value == pytest.approx(69300.0)
+    assert result.value == pytest.approx(68250.0)
     assert breakdown(result)[CalculationNode.TURBULENCE_CRIT_REGION] == 1.5
 
 
@@ -175,6 +178,55 @@ def test_turbulence_variant_resistance_and_unresolved_paths() -> None:
         ),
     )
     assert TurbulenceDamageCalculator().calculate(non_add).value is None
+
+
+def test_turbulence_uses_historical_record_penetration_not_wind_triggerer_panel() -> None:
+    history = record(
+        element=Element.FIRE,
+        effect_strength=1000.0,
+        anomaly_bonus_region=1.2,
+        penetration_rate=0.1,
+        penetration_flat=20.0,
+    )
+    event = _event(history, multiplier=FixedMultiplier(Resolved(1.0)))
+    ctx = context(
+        event,
+        records=(history,),
+        snapshots=(
+            snapshot(
+                event.metadata.damage_dealer,
+                penetration_rate=0.9,
+                penetration_flat=900.0,
+            ),
+        ),
+        target_snapshot=target(
+            element=Element.FIRE,
+            resistance=0.0,
+            initial_defense=1000.0,
+        ),
+        modifiers=(
+            modifier(CalculationNode.DAMAGE_PENETRATION_RATE, 0.05),
+            modifier(CalculationNode.DAMAGE_PENETRATION_FLAT, 30.0),
+        ),
+    )
+
+    result = TurbulenceDamageCalculator().calculate(ctx)
+    values = breakdown(result)
+    # Effective defense = 1000 * (1 - (0.1 + 0.05)) - (20 + 30) = 800
+    assert values[CalculationNode.ANOMALY_RECORD_PENETRATION_RATE] == pytest.approx(0.1)
+    assert values[CalculationNode.ANOMALY_RECORD_PENETRATION_FLAT] == pytest.approx(20.0)
+    assert values[CalculationNode.ENEMY_CURRENT_EFFECTIVE_DEFENSE] == pytest.approx(800.0)
+    assert result.value == pytest.approx(1000.0 * 1.2 * (794.0 / (800.0 + 794.0)))
+
+
+def test_turbulence_requires_historical_penetration_snapshot() -> None:
+    history = replace(record(), penetration_rate=None, penetration_flat=None)
+    event = _event(history)
+    result = TurbulenceDamageCalculator().calculate(context(event, records=(history,)))
+
+    assert result.value is None
+    assert any("captured penetration rate" in item.notes for item in result.unresolved)
+    assert any("captured penetration flat" in item.notes for item in result.unresolved)
 
 
 def test_turbulence_protocol_and_context_immutability() -> None:

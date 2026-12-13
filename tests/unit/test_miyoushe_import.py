@@ -54,7 +54,7 @@ def test_real_equipment_and_effective_skill_levels_round_trip_without_double_cin
     (lambda a: a["weapon"].update(level=50), "音擎"),
     (lambda a: a["equip"][0].update(level=12), "15级"),
     (lambda a: a["equip"][0]["properties"][0].update(add=0), "不一致"),
-    (lambda a: a.update(id=1611), "尚未接入"),
+    (lambda a: a.update(id=9999), "尚未接入"),
     (lambda a: a["skills"][-2].update(level=6), "满核心"),
 ])
 def test_unsupported_actual_build_is_saved_but_never_replaced_by_max_level(change, issue):

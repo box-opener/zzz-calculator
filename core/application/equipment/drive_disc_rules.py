@@ -203,6 +203,8 @@ def compile_reviewed_drive_disc_rules(
     piece_count: int,
     owner: CharacterId,
     capabilities: EquipmentOwnerCapabilities,
+    *,
+    current_operator: CharacterId | None = None,
 ) -> CompiledDriveDiscRules:
     rules: list[CalculationRuleItem] = []
     conditions: list[ScenarioCondition] = []
@@ -1084,7 +1086,16 @@ def compile_reviewed_drive_disc_rules(
             condition_ids=(active,),
         )
     elif family == "feathered-fate":
-        active = condition("panel-buff-active", "谶羽之誓：异常精通增益有效")
+        # The wearer always has the buff while off field. A fresh entry or
+        # operator switch starts the 15 s window for both effects together.
+        gates = ()
+        if current_operator is None or current_operator == owner:
+            active, window = _condition(
+                raw, owner, "panel-buff-active",
+                "谶羽之誓·进场或切为主控后仍在15秒内",
+            )
+            gates = (active,)
+            conditions.append(replace(window, value=True))
         add(
             4,
             "anomaly-proficiency",
@@ -1099,9 +1110,13 @@ def compile_reviewed_drive_disc_rules(
                     50,
                 ),
             ),
-            condition_ids=(active,),
+            condition_ids=gates,
         )
-        luminance = _eligible(piece_count, 4, capabilities, element=Element.LUMINANCE)
+        luminance = (
+            RuleEligibility.ELIGIBLE
+            if piece_count >= 4 and capabilities.native_element is Element.LUMINANCE
+            else RuleEligibility.INELIGIBLE
+        )
         add(
             4,
             "luminance-anomaly",
@@ -1114,13 +1129,44 @@ def compile_reviewed_drive_disc_rules(
                     "luminance-anomaly",
                     CalculationNode.LUMINANCE_ANOMALY_DAMAGE_BONUS,
                     0.15,
+                    target=EffectTarget.TEAM,
                     filters=(DamageSubtypeFilter(DamageSubtype.LUMINANCE),),
                     wearer_damage=True,
                 ),
             ),
-            condition_ids=(active,),
+            condition_ids=gates,
             eligibility=luminance,
         )
+    elif family == "monument-of-the-star":
+        add(4, "crit-rate", "暴击率", (
+            _effect(raw, owner, four_source, "crit-rate",
+                    CalculationNode.CHARACTER_CURRENT_CRIT_RATE, 0.12),
+        ))
+        add(4, "fire-sharp", "火属性锐化伤害无视防御", (
+            _effect(raw, owner, four_source, "fire-sharp",
+                    CalculationNode.DAMAGE_DEFENSE_IGNORE, 0.20,
+                    target=EffectTarget.TEAM, wearer_damage=True,
+                    filters=(element_scope_filter(Element.FIRE),
+                             DamageTypeFilter(DamageType.SHARPENED))),
+        ), eligibility=_eligible(piece_count, 4, capabilities,
+                                 role=CharacterRole.VANGUARD, element=Element.FIRE))
+    elif family == "bloodwing-nocturne":
+        add(4, "crit-damage", "暴击伤害与失衡值", (
+            _effect(raw, owner, four_source, "crit-damage",
+                    CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE, 0.30),
+            _effect(raw, owner, four_source, "daze",
+                    CalculationNode.DAZE_OUTGOING_BONUS, 0.05, wearer_damage=True),
+        ))
+        active = condition("active", "赤翼夜曲·强化特殊技或连携技触发的25秒增益有效")
+        add(4, "team-sharp", "击破装备者暴击率≥50%时全队锐化增伤", (
+            _effect(raw, owner, four_source, "team-sharp",
+                    CalculationNode.SHARP_DAMAGE_BONUS, 0.08, target=EffectTarget.TEAM,
+                    filters=(DamageTypeFilter(DamageType.SHARPENED),),
+                    condition=PanelStatThresholdCondition(
+                        owner, CalculationNode.CHARACTER_CURRENT_CRIT_RATE, 0.50)),
+        ), condition_ids=(active,), non_stacking=True,
+            eligibility=_eligible(piece_count, 4, capabilities, role=CharacterRole.STUN,
+                                  any_tags=(DamageTag.EX_SPECIAL_ATTACK, DamageTag.CHAIN_ATTACK)))
     elif family == "thorned-rose":
         add(
             4,

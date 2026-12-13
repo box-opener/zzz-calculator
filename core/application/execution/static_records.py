@@ -220,10 +220,18 @@ def static_attribute_anomaly_record(
         CalculationNode.ANOMALY_DURATION_BONUS,
         event,
     )
+    shared_rate, shared_diagnostics = _modifier_total(
+        modifiers, CalculationNode.SHARED_ANOMALY_CRIT_RATE, event,
+    )
+    shared = isinstance(shared_rate, Resolved) and shared_rate.value > 0
+    if isinstance(shared_rate, Unresolved):
+        anomaly_crit_rate = shared_rate
+    elif isinstance(anomaly_crit_rate, Resolved):
+        anomaly_crit_rate = Resolved(anomaly_crit_rate.value + shared_rate.value)
     if isinstance(anomaly_crit_rate, Resolved) and anomaly_crit_rate.value > 0.0:
         inherited_by = (
             (DamageSubtype.DISCHARGE, DamageSubtype.TURBULENCE)
-            if event.metadata.element in {Element.PHYSICAL, Element.LINREN}
+            if shared or event.metadata.element in {Element.PHYSICAL, Element.LINREN}
             else ()
         )
         crit_capability = IndependentAnomalyCrit(
@@ -298,6 +306,7 @@ def static_attribute_anomaly_record(
             *normal_diagnostics,
             *anomaly_diagnostics,
             *anomaly_crit_rate_diagnostics,
+            *shared_diagnostics,
             *anomaly_crit_damage_diagnostics,
             *anomaly_duration_diagnostics,
             *mutation_diagnostics,

@@ -38,6 +38,8 @@ from .errors import InvalidCalculationContextError
 
 _SUPPORTED_MODIFIER_PATHS = COMMON_MODIFIER_PATHS | frozenset(
     {
+        CalculationNode.SHARED_ANOMALY_CRIT_RATE,
+        CalculationNode.ANOMALY_CRIT_DAMAGE,
         CalculationNode.LUMINANCE_ANOMALY_DAMAGE_BONUS,
         CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION,
     }
@@ -56,6 +58,7 @@ class LuminanceDamageCalculator:
                 LuminanceDamageEvent,
                 "LuminanceDamageCalculator",
             )
+            source_trace = record.anomaly_effect_strength_trace
             effect_strength_source = record.weighted_anomaly_effect_strength
             source_penetration_rate = record.penetration_rate
             source_penetration_flat = record.penetration_flat
@@ -163,7 +166,7 @@ class LuminanceDamageCalculator:
         ap_contribution = modifiers[CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION]
         cinema_multiplier = _luminance_cinema_multiplier(context.modifiers, unresolved)
         multiplier = (
-            (base_multiplier + ap_contribution) * cinema_multiplier
+            base_multiplier * (1.0 + ap_contribution) * cinema_multiplier
             if base_multiplier is not None and cinema_multiplier is not None
             else None
         )
@@ -229,8 +232,18 @@ class LuminanceDamageCalculator:
         assert defense.value is not None
         assert resistance.value is not None
         assert vulnerability.value is not None
+        # Flare reads only the current shared anomaly crit effect. It never
+        # imports ordinary crit or the crit capability of its virtual source.
+        shared_rate = modifiers[CalculationNode.SHARED_ANOMALY_CRIT_RATE]
+        crit_factor = 1.0 + min(1.0, max(0.0, shared_rate)) * modifiers[CalculationNode.ANOMALY_CRIT_DAMAGE]
+        crit_trace = (
+            node_value(CalculationNode.ANOMALY_CRIT_RATE, shared_rate),
+            node_value(CalculationNode.ANOMALY_CRIT_DAMAGE, modifiers[CalculationNode.ANOMALY_CRIT_DAMAGE]),
+            node_value(CalculationNode.ANOMALY_CRIT_REGION, crit_factor),
+        ) if shared_rate else ()
         final = (
             base_damage
+            * crit_factor
             * luminance_bonus.value
             * defense.value
             * resistance.value
@@ -238,6 +251,7 @@ class LuminanceDamageCalculator:
         )
         assert final is not None
         flare_breakdown = (
+            node_value(CalculationNode.LUMINANCE_BASE_MULTIPLIER, base_multiplier),
             node_value(
                 CalculationNode.LUMINANCE_FLARE_AP_CONTRIBUTION,
                 ap_contribution,
@@ -267,13 +281,14 @@ class LuminanceDamageCalculator:
                     ),
                     penetration_flat,
                 ),
-                node_value(CalculationNode.LUMINANCE_MULTIPLIER, multiplier),
                 *flare_breakdown,
+                node_value(CalculationNode.LUMINANCE_MULTIPLIER, multiplier),
                 node_value(
                     CalculationNode.LUMINANCE_SPECIAL_SOURCE_MULTIPLIER,
                     source_multiplier_value,
                 ),
                 node_value(CalculationNode.DAMAGE_BASE_VALUE, base_damage),
+                *crit_trace,
                 *luminance_bonus.breakdown,
                 *defense.breakdown,
                 *resistance.breakdown,

@@ -331,7 +331,7 @@ def test_seth_basic_shock_full_query_sums_both_source_curves_and_c6_adds_one_chi
     assert full.status_code == 200, full.text
     full_result = full.json()
     assert full_result["totals"]["expected"]["complete"] is True
-    assert full_result["totals"]["expected"]["value"] == pytest.approx(6050.459227537613)
+    assert full_result["totals"]["expected"]["value"] == pytest.approx(6047.649844942457)
     assert len(full_result["events"]) == 1
     assert full_result["events"][0]["modes"]["expected"]["calculation_breakdown"]
 

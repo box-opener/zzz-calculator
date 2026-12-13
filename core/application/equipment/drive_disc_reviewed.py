@@ -280,6 +280,14 @@ DRIVE_DISC_REVIEWED_MAPPINGS: Mapping[str, DriveDiscReviewedMapping] = {
         _static(CharacterStat.ANOMALY_PROFICIENCY, FLAT, 30),
         four_piece_rule_family="feathered-fate",
     ),
+    "34300": DriveDiscReviewedMapping(
+        "34300", S, R, _static(CharacterStat.DEFENSE, PERCENT, 0.16),
+        four_piece_rule_family="monument-of-the-star",
+    ),
+    "34400": DriveDiscReviewedMapping(
+        "34400", S, R, _static(CharacterStat.ENERGY_REGEN, PERCENT, 0.20),
+        four_piece_rule_family="bloodwing-nocturne",
+    ),
     "34200": DriveDiscReviewedMapping(
         "34200",
         S,

@@ -70,11 +70,12 @@ def supported_drive_disc_catalog() -> tuple[DriveDiscCatalogItem, ...]:
         raw = load_drive_disc_raw_record(stable_set_id(raw_id))
         reviewed = DRIVE_DISC_REVIEWED_MAPPINGS[raw_id]
         icon_name = raw.icon.rsplit("/", 1)[-1].removesuffix(".png")
+        extension = "png" if raw_id in {"34300", "34400"} else "webp"
         items.append(
             DriveDiscCatalogItem(
                 set_id=str(raw.set_id),
                 display_name=raw.name,
-                icon_path=f"/drive-discs/{icon_name}.webp",
+                icon_path=f"/drive-discs/{icon_name}.{extension}",
                 two_piece_text=raw.two_piece_text,
                 four_piece_text=raw.four_piece_text,
                 two_piece_disposition=reviewed.two_piece_disposition.value,

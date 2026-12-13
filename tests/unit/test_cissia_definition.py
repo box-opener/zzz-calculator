@@ -627,7 +627,7 @@ def test_core_and_cinema_rules_do_not_leak_beyond_unlocked_or_selected_scope() -
         item.damage_type
         for item in hit_type_filter.filters
         if isinstance(item, DamageTypeFilter)
-    } == {DamageType.DIRECT, DamageType.PENETRATION}
+    } == {DamageType.DIRECT, DamageType.PENETRATION, DamageType.SHARPENED}
     assert any(
         isinstance(item, NotFilter)
         and isinstance(item.filter, MoveIdFilter)

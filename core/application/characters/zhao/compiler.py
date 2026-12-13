@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import replace
 
+from ...element_scope import GENERAL_RESISTANCE_IGNORE
 from core.types import (
     AnyFilter,
     AnomalyRecordId,
@@ -109,7 +110,7 @@ _BASIC = frozenset({DamageTag.BASIC_ATTACK})
 _CHAIN = frozenset({DamageTag.CHAIN_ATTACK})
 _ULTIMATE = frozenset({DamageTag.ULTIMATE})
 _ASSIST = frozenset({DamageTag.ASSIST})
-_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.FOLLOW_UP_ATTACK})
+_FOLLOWUP = frozenset({DamageTag.ASSIST, DamageTag.ASSIST_FOLLOW_UP})
 
 
 def load_raw_record(data: Mapping[str, object]) -> NanokaRawRecord:
@@ -688,6 +689,7 @@ def compile_zhao(
                     CalculationNode.DAMAGE_RESISTANCE_IGNORE,
                     Resolved(c1_res_ignore),
                     target=EffectTarget.TEAM,
+                    filters=(GENERAL_RESISTANCE_IGNORE,),
                 ),
             ),
         )

@@ -1,8 +1,10 @@
 # Implementation notes and open questions
 
-## Stopped development checkpoint — 2026-10-12
+## 正式版角色补录（2026-12-13）
 
-At the user's request, work stopped after the completed 1591 implementation. Unregistered 1611/1621 drafts and the unfinished shared integration patch are preserved outside the active package in [the checkpoint](in-progress/characters-1611-1621/README.md). That document distinguishes previously passed source checks from later unverified work and records the remaining typed-sharpened settlement, initial-panel conversion, Roxy rule/scope, signature, and UI tasks. These are unfinished implementation tasks, not newly inferred game semantics.
+1611、1621 的[旧草稿](in-progress/characters-1611-1621/README.md)保留为历史资料。当前实现和本次确认的灼蚀、无视抗性范围见[正式版角色说明](release-3.4-agents.md)。卡芙卡的正式版数据可查询，仍待开放调频后的实机对照。
+
+旧危局库萨里库「识破」描述为目标受到的锐暴伤害提升。该条款的受击侧乘区尚未确认，仅选中对应关卡、启用层数且结算锐化伤害时给出局部诊断。
 
 This file records non-authoritative implementation limits. It does not change
 the terminology, calculation, or implementation specifications, and it does
@@ -39,7 +41,7 @@ not decide game semantics.
 The following branches were clarified directly by the user and are now implemented for the static calculation model; they are no longer open questions. The formulas below are implementation notes, not replacements for source text or the authoritative specifications.
 
 - Mutation coefficient on each generated team anomaly-effect-strength record: `1 + current Rem AP × 0.0002`, plus `0.10` for three active Anomaly agents and `0.20` for enabled Cinema 2. A stored record is not recalculated from later panels.
-- Flare uses its reviewed raw CAL expressions at the selected effective skill level, adds the Core's current-AP multiplier contribution, then applies Cinema 4's `×1.12` when that rule is enabled. Cinema 6's second Vertical Rainbow/Surprise trigger is a separate enabled rule.
+- Flare uses its reviewed raw CAL expressions at the selected effective skill level, multiplies by `1 + current Remielle AP × Core coefficient`, then applies Cinema 4's `×1.12` when that rule is enabled. Cinema 6's second Vertical Rainbow/Surprise trigger is a separate enabled rule.
 - Ordinary virtual-void sources reuse a synthetic current-panel ordinary teammate AnomalyRecord and retain its element and source-time penetration. Special virtual-void sources are represented by a separate typed snapshot of Remielle's own strength/penetration and Flow element, not an ordinary Luminance AnomalyRecord. Their source factor is `2.5 × Rem level/60`; a C6 Basic 4 source adds `×0.25`.
 - The user selects up to three current source slots; ordinary and special slots may be mixed or repeated. Empty slots do not block known direct damage or create a Flare event. The static model does not infer source order, resource history, cooldowns, or durations.
 - A special source's Flare settlement uses the captured source penetration together with the current enemy defense/resistance and current event modifiers. It does not inherit the source's historical Anomaly Damage Bonus or ordinary Crit, and it does not read the caster's current Penetration as a substitute.
@@ -128,10 +130,10 @@ panel even when the selected core level is lower. Manual-panel mode remains
 available for user-supplied values.
 
 Yixuan's source says each point of her maximum HP adds 0.1 penetration force.
-The user confirmed the shared Force formula uses `0.30 × current attack +
-0.10 × current max HP`; the raw source and authoritative specification remain
-unchanged. The compiler uses the existing typed `PenetrationDamageEvent` and
-this shared formula without adding a second HP term. The independent Xuanmo
+The shared Force formula truncates 30% of initial ATK and 10% of initial HP
+separately. Combat gains use the same coefficients and retain fractional Force.
+The compiler uses the existing typed `PenetrationDamageEvent` without adding
+a second HP term. The independent Xuanmo
 anomaly is calculated through the static `AnomalyRecord` path, not through
 penetration force.
 
@@ -227,9 +229,10 @@ healing, and timing effects are not calculated.
 The three `追加攻击伤害倍率` curves (`1451007`, `1451010`, and `1451015`) match
 at each source skill level. They are presentation variants of one follow-up
 event. The event has `FOLLOW_UP_ATTACK` only, no fabricated MoveId or SkillGroup,
-and retains its Chorus source text. A Direct or Penetration hit from a non-Lucia
-current operator can trigger it; a hit dealt by Lucia herself does not. The
-calculation does not model the 8-second lockout or dream-resource consumption.
+and retains its Chorus source text. A Direct, Penetration or Sharpened hit
+from a non-Lucia current operator can trigger it once per static move. All
+derived hits share the same 8-second cooldown. The calculator does not
+replay elapsed time or dream-resource consumption.
 
 Ultimate damage and its single rush-collision coefficient are independently
 selectable entries. The instant Ultimate event does not automatically include a
@@ -616,9 +619,7 @@ R1–R5 numeric values are extracted independently from each raw talent descript
 `12016`'s source `base_property.name` is `基础防御力` with value 19. The live
 index's level-60 value is normalized as white Defense 282 (the index's generic
 `atk` key is not treated as Attack for this row); its 32% secondary Defense
-contribution then aggregates in the same percent layer. The domain has a typed
-Vanguard role but no registered Vanguard character, so the compiler preserves
-this build/effect mapping without claiming an actual `calculate_payload` path.
+contribution then aggregates in the same percent layer. The Vanguard character registration now makes this build available in the calculator.
 
 `12012` says `队伍中任意角色对敌人施加属性异常效果时，装备者回复5.5点能量` at
 R5. Its penetration-rate Build contribution and source-linked resource rule are
@@ -784,12 +785,7 @@ diagnostic because the request cannot calculate received enemy damage or Malaise
 Infection accumulation. It does not choose a team HP recipient or synthesize an
 incoming result.
 
-`13017` and `13021` are Vanguard engines, a role with no registered character
-calculation path. Their source/index level-60 white values are Defense 356, so the
-fixtures store typed white Defense rather than reusing the catalog's generic `atk`
-field as Attack. The compiler retains `13017`'s Defense and its EX Special active
-Defense state, and `13021`'s current-crit-rate-over-100% damage formula, for direct
-domain/build validation without inventing a Vanguard roster member.
+Vanguard engines 13017 and 13021 both provide 356 white Defense at level 60. The former grants Defense after EX Special. The latter reads current Crit Rate over 100%.
 
 `13018`'s anomaly-target damage bonus is calculated from an explicit current-target
 Anomaly state. Its Disorder-triggered Energy restore stays in a source-linked,

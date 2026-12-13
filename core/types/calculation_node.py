@@ -62,6 +62,13 @@ class CalculationNode(StrEnum):
     DAMAGE_BASE_VALUE = "damage.base-value"
     DAMAGE_SETTLED_VALUE = "damage.settled-value"
     DAMAGE_STANDARD_CRIT_REGION = "damage.standard-crit-region"
+    EMBER_RATE = "sharpened.ember-rate"
+    EMBER_BONUS = "sharpened.ember-bonus"
+    EMBER_GAIN = "sharpened.ember-gain"
+    SHARP_CRIT_DAMAGE = "sharpened.crit-damage"
+    SHARP_CRIT_REGION = "sharpened.crit-region"
+    SHARP_DAMAGE_BONUS = "sharpened.damage-bonus"
+    SHARP_DAMAGE_REGION = "sharpened.damage-region"
     DAMAGE_NORMAL_BONUS = "damage.normal-bonus"
     DAMAGE_NORMAL_BONUS_REGION = "damage.normal-bonus-region"
     DAMAGE_SPECIAL_INDEPENDENT_REGION = "damage.special-independent-region"
@@ -75,6 +82,7 @@ class CalculationNode(StrEnum):
     DISCHARGE_PROFICIENCY_MULTIPLIER = "discharge.proficiency-multiplier"
     ANOMALY_EFFECT_STRENGTH = "anomaly.effect-strength"
     ATTRIBUTE_ANOMALY_MULTIPLIER = "anomaly.attribute.multiplier"
+    SHARED_ANOMALY_CRIT_RATE = "anomaly.shared.crit-rate"
     ANOMALY_CRIT_RATE = "anomaly.attribute.crit-rate"
     ANOMALY_CRIT_DAMAGE = "anomaly.attribute.crit-damage"
     ANOMALY_DURATION_BONUS = "anomaly.attribute.duration-bonus"
@@ -88,6 +96,7 @@ class CalculationNode(StrEnum):
     )
     DISCHARGE_MULTIPLIER = "anomaly.discharge.multiplier"
     DISCHARGE_TOTAL_MULTIPLIER = "anomaly.discharge.total-multiplier"
+    DISCHARGE_CRIT_BONUS = "anomaly.discharge.crit-bonus"
     DISCHARGE_CRIT_REGION = "anomaly.discharge.crit-region"
     DISCHARGE_CRIT_RATE_OVERRIDE = "anomaly.discharge.crit-rate-override"
     DISCHARGE_CRIT_DAMAGE_OVERRIDE = "anomaly.discharge.crit-damage-override"
@@ -106,6 +115,7 @@ class CalculationNode(StrEnum):
     TURBULENCE_DAMAGE_BONUS_REGION = "anomaly.turbulence.damage-bonus-region"
 
     # Luminance.
+    LUMINANCE_BASE_MULTIPLIER = "anomaly.luminance.base-multiplier"
     LUMINANCE_MULTIPLIER = "anomaly.luminance.multiplier"
     LUMINANCE_FLARE_AP_CONTRIBUTION = "anomaly.luminance.flare-ap-contribution"
     LUMINANCE_FLARE_CINEMA_MULTIPLIER = "anomaly.luminance.flare-cinema-multiplier"
@@ -118,6 +128,8 @@ class CalculationNode(StrEnum):
     )
 
     # Disorder and polar disorder.
+    DISORDER_BOUNCE_INDEX = "disorder.arc-bounce-index"
+    DISORDER_STUN_FLOOR = "disorder.stun-floor"
     DISORDER_BASE_MULTIPLIER = "disorder.base-multiplier"
     DISORDER_TIME_COMPENSATION_MULTIPLIER = (
         "disorder.time-compensation-multiplier"
@@ -136,6 +148,7 @@ class CalculationNode(StrEnum):
     POLAR_DISORDER_AP_COEFFICIENT = "disorder.polar.ap-coefficient"
 
     # Penetration damage.
+    PENETRATION_INITIAL_FORCE = "penetration.initial-force"
     PENETRATION_FORCE = "penetration.force"
     PENETRATION_FORCE_BONUS = "penetration.force-bonus"
     PENETRATION_DAMAGE_BONUS = "penetration.damage-bonus"

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { SetPicker } from "./DiscTools";
 import {
   isDriveDiscComplete,
   type DriveDiscConfig,
@@ -68,7 +69,6 @@ export function DriveDiscCard({
   onAddSubstat,
   formatValue,
 }: DriveDiscCardProps) {
-  const [pendingAddStat, setPendingAddStat] = useState("");
   const set = driveDiscSets.find((item) => item.set_id === disc?.set_id);
   const complete = Boolean(disc && isDriveDiscComplete(disc));
   const usedSubstats = useMemo(() => new Set(disc?.substats.map((item) => item.stat) ?? []), [disc]);
@@ -87,17 +87,30 @@ export function DriveDiscCard({
           {set ? (
             <img alt="" src={set.icon_path} />
           ) : (
-            <span className="drive-disc-placeholder" aria-hidden="true">{schema.slot}</span>
+            <span className="drive-disc-placeholder" aria-hidden="true">
+              {schema.slot}
+            </span>
           )}
           <div>
-            <span className="drive-disc-slot">SLOT {schema.slot}</span>
+            <span className="drive-disc-slot">{schema.slot} 号位</span>
             <strong>{set?.display_name ?? "未装备驱动盘"}</strong>
           </div>
         </div>
-        <div className="drive-disc-card-actions"><span className={`drive-disc-status ${complete ? "complete" : "incomplete"}`}>
-          {complete ? "完整" : disc ? "未完成" : "空槽"}
-        </span>
-        {disc && <button type="button" className="toolbar-button" aria-label={`删除${schema.slot}号驱动盘`} onClick={onRemoveDisc}>删除</button>}</div>
+        <div className="drive-disc-card-actions">
+          <span className={`drive-disc-status ${complete ? "complete" : "incomplete"}`}>
+            {complete ? "完整" : disc ? "未完成" : "空槽"}
+          </span>
+          {disc && (
+            <button
+              type="button"
+              className="toolbar-button"
+              aria-label={`删除${schema.slot}号驱动盘`}
+              onClick={onRemoveDisc}
+            >
+              删除
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="drive-disc-section drive-disc-set-section">
@@ -105,14 +118,13 @@ export function DriveDiscCard({
           <span>套装</span>
           <small>{set ? "已选择套装" : "先选择套装"}</small>
         </div>
-        <select
-          aria-label={`${schema.slot}号位套装`}
-          value={disc?.set_id ?? ""}
-          onChange={(event) => onSelectSet(event.target.value)}
-        >
-          <option value="">空槽</option>
-          {driveDiscSets.map((item) => <option key={item.set_id} value={item.set_id}>{item.display_name}</option>)}
-        </select>
+        <SetPicker
+          label={`${schema.slot}号位套装`}
+          sets={driveDiscSets}
+          id={disc?.set_id ?? ""}
+          onSelect={onSelectSet}
+          allowEmpty
+        />
       </div>
 
       {disc ? (
@@ -130,7 +142,9 @@ export function DriveDiscCard({
             >
               {schema.main_stat_options.length > 1 && <option value="">未选择</option>}
               {schema.main_stat_options.map((item) => (
-                <option key={item.stat_key} value={item.stat_key}>{item.label} +{formatValue(item.stat_key, item.value_per_roll)}</option>
+                <option key={item.stat_key} value={item.stat_key}>
+                  {item.label} +{formatValue(item.stat_key, item.value_per_roll)}
+                </option>
               ))}
             </select>
             {preview?.main_stat && (
@@ -149,16 +163,21 @@ export function DriveDiscCard({
             <div className="drive-substats">
               {disc.substats.map((substat, index) => {
                 const rowOptions = substatOptions.filter(
-                  (item) => item.stat_key === substat.stat
-                    || (item.stat_key !== disc.main_stat && !disc.substats.some((other, otherIndex) => otherIndex !== index && other.stat === item.stat_key)),
+                  (item) =>
+                    item.stat_key === substat.stat ||
+                    (item.stat_key !== disc.main_stat &&
+                      !disc.substats.some(
+                        (other, otherIndex) => otherIndex !== index && other.stat === item.stat_key,
+                      )),
                 );
                 const substatPreview = preview?.substats.find((item) => item.stat_key === substat.stat);
                 const substatOption = substatOptions.find((item) => item.stat_key === substat.stat);
                 const valuePerRoll = substatPreview?.value_per_roll ?? substatOption?.value_per_roll ?? 0;
-                const singleValue = substatPreview?.display_value_per_roll
-                  ?? formatValue(substat.stat, valuePerRoll);
-                const totalValue = substatPreview?.display_total_value
-                  ?? formatValue(substat.stat, valuePerRoll * substat.roll_count);
+                const singleValue =
+                  substatPreview?.display_value_per_roll ?? formatValue(substat.stat, valuePerRoll);
+                const totalValue =
+                  substatPreview?.display_total_value ??
+                  formatValue(substat.stat, valuePerRoll * substat.roll_count);
                 return (
                   <div className="drive-substat-row" key={`${schema.slot}-${index}-${substat.stat}`}>
                     <div className="drive-substat-topline">
@@ -167,9 +186,15 @@ export function DriveDiscCard({
                         <select
                           aria-label={`${schema.slot}号位副词条${index + 1}属性`}
                           value={substat.stat}
-                          onChange={(event) => onUpdateSubstat(index, { ...substat, stat: event.target.value })}
+                          onChange={(event) =>
+                            onUpdateSubstat(index, { ...substat, stat: event.target.value })
+                          }
                         >
-                          {rowOptions.map((item) => <option key={item.stat_key} value={item.stat_key}>{item.label}</option>)}
+                          {rowOptions.map((item) => (
+                            <option key={item.stat_key} value={item.stat_key}>
+                              {item.label}
+                            </option>
+                          ))}
                         </select>
                       </label>
                       <button
@@ -182,9 +207,15 @@ export function DriveDiscCard({
                       </button>
                     </div>
                     <div className="drive-substat-rollline">
-                      <span>单次 <strong>+{singleValue}</strong></span>
+                      <span>
+                        单次 <strong>+{singleValue}</strong>
+                      </span>
                       <span aria-hidden="true">×</span>
-                      <div className="drive-roll-stepper" role="group" aria-label={`${schema.slot}号位副词条${index + 1}次数`}>
+                      <div
+                        className="drive-roll-stepper"
+                        role="group"
+                        aria-label={`${schema.slot}号位副词条${index + 1}次数`}
+                      >
                         <button
                           className="stepper-button"
                           type="button"
@@ -200,14 +231,22 @@ export function DriveDiscCard({
                           className="stepper-button"
                           type="button"
                           aria-label="增加次数"
-                          title={substat.roll_count >= 6 ? "最多 6 次" : "增加次数"}
-                          disabled={substat.roll_count >= 6}
+                          title={
+                            totalRolls >= 9
+                              ? "副词条合计最多 9 次"
+                              : substat.roll_count >= 6
+                                ? "最多 6 次"
+                                : "增加次数"
+                          }
+                          disabled={substat.roll_count >= 6 || totalRolls >= 9}
                           onClick={() => onUpdateRoll(index, 1)}
                         >
                           +
                         </button>
                       </div>
-                      <span className="drive-substat-total">= 总计 <strong>+{totalValue}</strong></span>
+                      <span className="drive-substat-total">
+                        = 总计 <strong>+{totalValue}</strong>
+                      </span>
                     </div>
                   </div>
                 );
@@ -215,43 +254,43 @@ export function DriveDiscCard({
             </div>
 
             {disc.substats.length < 4 && (
-              <div className="drive-substat-add-row">
-                <div className="drive-substat-add-copy">
-                  <strong>添加副词条</strong>
-                  <span>最多 4 条 · 已配置 {disc.substats.length}/4</span>
+              <div className="substat-add">
+                <strong>点选添加副词条</strong>
+                <div className="quick-row">
+                  {availableSubstats.map((item) => (
+                    <button
+                      type="button"
+                      key={item.stat_key}
+                      className="toolbar-button"
+                      disabled={totalRolls >= 9}
+                      onClick={() => onAddSubstat(item.stat_key)}
+                    >
+                      ＋ {item.label}
+                    </button>
+                  ))}
                 </div>
-                <select
-                  aria-label={`${schema.slot}号位待添加副词条`}
-                  value={pendingAddStat}
-                  onChange={(event) => setPendingAddStat(event.target.value)}
-                >
-                  <option value="">选择属性…</option>
-                  {availableSubstats.map((item) => <option key={item.stat_key} value={item.stat_key}>{item.label}</option>)}
-                </select>
-                <button
-                  className="secondary-button add-substat-button"
-                  type="button"
-                  disabled={!pendingAddStat}
-                  onClick={() => {
-                    if (!pendingAddStat) return;
-                    onAddSubstat(pendingAddStat);
-                    setPendingAddStat("");
-                  }}
-                >
-                  添加
-                </button>
               </div>
             )}
             <div className={`drive-roll-total ${isDriveDiscComplete(disc) ? "complete" : "incomplete"}`}>
               <span>总词条次数</span>
               <strong>{totalRolls}</strong>
-              <small>需要 8–9 次才能完整</small>
+              <small>
+                {totalRolls > 9
+                  ? "超出 9 次，请减少次数"
+                  : totalRolls === 9
+                    ? "已达 9 次上限"
+                    : "4 种副词条，共 8–9 次"}
+              </small>
             </div>
           </div>
 
           {diagnostics
             .filter((item) => item.blocking && item.diagnostic_id.includes(`slot-${schema.slot}-`))
-            .map((item) => <p className="drive-disc-diagnostic" key={item.diagnostic_id}>{item.message}</p>)}
+            .map((item) => (
+              <p className="drive-disc-diagnostic" key={item.diagnostic_id}>
+                {item.message}
+              </p>
+            ))}
         </>
       ) : (
         <div className="drive-disc-empty">

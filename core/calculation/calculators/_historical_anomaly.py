@@ -63,6 +63,41 @@ def resolved_number(
     return None
 
 
+def record_penetration(
+    record: AnomalyRecord,
+    settlement_label: str,
+    unresolved: list[Unresolved],
+) -> tuple[float | None, float | None]:
+    source_label = f"anomaly record {record.record_id}"
+    if record.penetration_rate is None:
+        unresolved.append(
+            Unresolved(
+                reason=UnresolvedReason.MISSING_DATA,
+                notes=(
+                    f"{source_label} is missing its captured "
+                    f"penetration rate for {settlement_label} settlement"
+                ),
+            )
+        )
+        penetration_rate = None
+    else:
+        penetration_rate = resolved_number(record.penetration_rate, unresolved)
+    if record.penetration_flat is None:
+        unresolved.append(
+            Unresolved(
+                reason=UnresolvedReason.MISSING_DATA,
+                notes=(
+                    f"{source_label} is missing its captured "
+                    f"penetration flat value for {settlement_label} settlement"
+                ),
+            )
+        )
+        penetration_flat = None
+    else:
+        penetration_flat = resolved_number(record.penetration_flat, unresolved)
+    return penetration_rate, penetration_flat
+
+
 def _snapshot_index(
     snapshots: tuple[CharacterSnapshot, ...],
 ) -> dict[CharacterId, CharacterSnapshot]:

@@ -10,7 +10,7 @@ class CharacterRole(StrEnum):
     DEFENSE = "defense"
     STUN = "stun"
     RUPTURE = "rupture"
-    VANGUARD = "vanguard"  # 锋御，规范注明未实装
+    VANGUARD = "vanguard"  # 锋御
 
 
 class CharacterStat(StrEnum):
@@ -64,7 +64,7 @@ class DamageType(StrEnum):
     ANOMALY = "anomaly"
     DISORDER = "disorder"
     PENETRATION = "penetration"
-    SHARP_EXPLOSION = "sharp-explosion"  # 锐爆，规范注明未实装
+    SHARPENED = "sharpened"
 
 
 class DamageSubtype(StrEnum):
@@ -74,6 +74,7 @@ class DamageSubtype(StrEnum):
     DISCHARGE = "discharge"
     TURBULENCE = "turbulence"
     LUMINANCE = "luminance"
+    ARC = "arc"  # 掣电
     POLAR_DISORDER = "polar-disorder"
 
 
@@ -93,6 +94,7 @@ class DamageTag(StrEnum):
     DASH_ATTACK = "dash-attack-damage"
     DODGE_COUNTER = "dodge-counter-damage"
     ASSIST = "assist-damage"
+    ASSIST_FOLLOW_UP = "assist-follow-up-damage"
     CHAIN_ATTACK = "chain-attack-damage"
     ULTIMATE = "ultimate-damage"
     FOLLOW_UP_ATTACK = "follow-up-attack-damage"

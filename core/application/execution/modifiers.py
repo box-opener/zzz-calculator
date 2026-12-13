@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from math import prod
+from math import ceil, prod
 
 from core.types import (
     AllCondition,
@@ -13,7 +13,9 @@ from core.types import (
     CalculationNode,
     CharacterId,
     CharacterSnapshot,
+    DamageEvent,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     PenetrationDamageEvent,
     DynamicIdentity,
     DynamicIdentityCondition,
@@ -100,7 +102,7 @@ def _select_non_stacking_event_effects(
             else str(effect.rule.effect_id)
         )
 
-        if isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) and isinstance(
+        if isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) and isinstance(
             event.crit_rule, StandardCritRule
         ) and effect.result.modifier_path in {
             CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
@@ -463,7 +465,7 @@ def apply_matched_modifiers(
                     )
                 )
                 continue
-            if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
+            if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
                 event.crit_rule, StandardCritRule
             ):
                 diagnostics.append(
@@ -601,6 +603,8 @@ def apply_matched_modifiers(
             if isinstance(application, MatchedEffectApplication)
         },
     )
+    if panel_traces:
+        snapshots = _settle_hp_increases(snapshots, initial_character_snapshots)
     event_modifiers = _normalize_event_modifiers(
         base_calculation_modifiers,
         rule_modifiers,
@@ -731,6 +735,7 @@ def apply_global_panel_effects(
             applied_ids.update(effect_ids)
             traces.extend(panel_traces)
 
+    snapshots = _settle_hp_increases(snapshots, initial_character_snapshots)
     # Resolve current-panel derived values only after the ordinary panel pass.
     # Conditions are evaluated against that final ordinary settlement panel as
     # well, so a threshold cannot accidentally read a pre-equipment value.
@@ -858,7 +863,7 @@ def apply_global_panel_effects(
                 traces.extend(effect_traces)
 
     return ModifierApplicationResult(
-        character_snapshots=snapshots,
+        character_snapshots=_settle_hp_increases(snapshots, initial_character_snapshots),
         event_modifiers=(),
         applied_panel_effect_ids=frozenset(applied_ids),
         panel_traces=tuple(traces),
@@ -1869,28 +1874,42 @@ def _event_stat_modifier(
     stack_count: int,
     diagnostics: list[CalculationDiagnostic],
 ) -> EventStatModifier | None:
-    if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
-        event.crit_rule, StandardCritRule
-    ):
-        diagnostics.append(
-            _diagnostic(
-                str(effect.rule.effect_id),
-                "event-stat-recipient",
-                DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                "event stat modifiers require a standard-crit damage event",
+    if effect.result.modifier_path is CalculationNode.CHARACTER_CURRENT_PENETRATION_RATE:
+        if not isinstance(event, DamageEvent):
+            diagnostics.append(
+                _diagnostic(
+                    str(effect.rule.effect_id),
+                    "event-stat-recipient",
+                    DiagnosticKind.UNSUPPORTED_CALCULATOR,
+                    "event-level penetration-rate modifiers require a damage event",
+                )
             )
-        )
-        return None
-    if effect.result.modifier_path not in {
+            return None
+        recipient = event.metadata.damage_dealer
+    elif effect.result.modifier_path in {
         CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
         CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE,
     }:
+        if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
+            event.crit_rule, StandardCritRule
+        ):
+            diagnostics.append(
+                _diagnostic(
+                    str(effect.rule.effect_id),
+                    "event-stat-recipient",
+                    DiagnosticKind.UNSUPPORTED_CALCULATOR,
+                    "event stat modifiers require a standard-crit damage event",
+                )
+            )
+            return None
+        recipient = event.crit_rule.stat_owner
+    else:
         diagnostics.append(
             _diagnostic(
                 str(effect.rule.effect_id),
                 "event-stat-node",
                 DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                "Stage-018 only supports event-level current crit-rate and crit-damage modifiers",
+                "only event-level current crit-rate, crit-damage, and penetration-rate modifiers are supported",
             )
         )
         return None
@@ -1900,7 +1919,7 @@ def _event_stat_modifier(
                 str(effect.rule.effect_id),
                 "event-stat-operation",
                 DiagnosticKind.AMBIGUOUS_SEMANTICS,
-                "event-level crit-rate and crit-damage modifiers support ADD only",
+                "event-level stat modifiers support ADD only",
             )
         )
         return None
@@ -1917,7 +1936,7 @@ def _event_stat_modifier(
         return None
     return EventStatModifier(
         effect_id=effect.rule.effect_id,
-        recipient=event.crit_rule.stat_owner,
+        recipient=recipient,
         modifier_path=effect.result.modifier_path,
         operation=effect.result.operation,
         value=Resolved(value.value * stack_count),
@@ -2005,6 +2024,29 @@ def _event_modifier(
         value=value,
         snapshot_rule=effect.rule.snapshot_rule,
     )
+
+
+def _settle_hp_increases(
+    snapshots: tuple[CharacterSnapshot, ...],
+    initial: tuple[InitialCharacterSnapshot, ...],
+) -> tuple[CharacterSnapshot, ...]:
+    """Round the combined HP gain once, before current-HP conversions.
+
+    Preserve manual initial panels and individual source amounts. Discard
+    floating point noise near an integer before rounding the gain upward.
+    """
+    base_hp = {s.character_id: s.initial_stats.hp for s in initial}
+    result = []
+    for snapshot in snapshots:
+        base = base_hp.get(snapshot.character_id)
+        stats = snapshot.settlement_stats
+        if isinstance(base, Resolved) and isinstance(stats.hp, Resolved):
+            gain = round(stats.hp.value - base.value, 9)
+            if gain > 0:
+                hp = Resolved(base.value + ceil(gain))
+                snapshot = replace(snapshot, settlement_stats=replace(stats, hp=hp))
+        result.append(snapshot)
+    return tuple(result)
 
 
 def _apply_panel_effects_to_recipients(

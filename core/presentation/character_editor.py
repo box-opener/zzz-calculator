@@ -59,6 +59,22 @@ class RuleStackView:
 
 
 @dataclass(frozen=True, slots=True)
+class RuleModifierView:
+    effect_id: str
+    node: str
+    operation: str
+    value: float | None
+    source_node: str | None = None
+    source_character_id: str | None = None
+    parameter_id: str | None = None
+    coefficient: float | None = None
+    base: float | None = None
+    threshold: float | None = None
+    step: float | None = None
+    cap: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RuleItemView:
     rule_id: str
     label: str
@@ -72,6 +88,8 @@ class RuleItemView:
     condition_ids: tuple[str, ...]
     condition_not_ids: tuple[str, ...]
     diagnostics: tuple[DiagnosticView, ...]
+    original_text: str
+    modifiers: tuple[RuleModifierView, ...]
 
 
 @dataclass(frozen=True, slots=True)

@@ -61,6 +61,7 @@ from ...moves import (
 )
 from ...rules import CalculationRuleItem, RuleEligibility
 from ...scenario import (
+    WIND_WEATHERED,
     ConditionResolution,
     ParameterResolution,
     ScenarioCondition,
@@ -772,11 +773,7 @@ def compile_velina(
             "当前维琳娜的4影攻击增益生效",
             raw_record.mindscapes[3].description,
         ),
-        _condition(
-            ENEMY_WIND_WEATHERED,
-            "目标当前处于风化状态",
-            raw_record.core_levels[0].description,
-        ),
+        WIND_WEATHERED,
         _condition(
             MICRO_CYCLONE_DISSIPATING,
             "微域气旋当前消散",
@@ -996,6 +993,7 @@ def compile_velina(
                 DamageTypeFilter(DamageType.DISORDER),
                 NotFilter(ElementFilter(Element.WIND)),
                 NotFilter(DamageSubtypeFilter(DamageSubtype.POLAR_DISORDER)),
+                NotFilter(DamageSubtypeFilter(DamageSubtype.ARC)),
             ),
         ),
         result=EventCreationResult(

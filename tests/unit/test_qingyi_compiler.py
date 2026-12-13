@@ -38,9 +38,7 @@ C6_RESISTANCE_ACTIVE = "condition:qingyi:c6-all-resistance-active"
 SUBJUGATION_STACKS = "parameter:qingyi:subjugation-stacks"
 FLASHOVER_EXCESS = "parameter:qingyi:flashover-excess-percent"
 DISORDER_SECONDS = "parameter:qingyi:electric-disorder-remaining-seconds"
-WEAPON_SOUL_LOCK_RULE = "rule:wengine:14136:owner:1251:soul-lock-impact"
-WEAPON_SOUL_LOCK_MAX_RULE = "rule:wengine:14136:owner:1251:soul-lock-max-impact"
-WEAPON_SOUL_LOCK_ACTIVE = "condition:wengine:14136:owner:1251:soul-lock-active"
+WEAPON_TEA_STACK_RULE = "rule:wengine:14125:owner:1251:impact-per-tea-stack"
 
 
 def _stats(
@@ -267,7 +265,7 @@ def test_qingyi_level60_panel_and_impact_drive_disc_preview() -> None:
     preview = build_registered_build_preview(QINGYI, level=60, discs=discs)
     assert preview.complete is True
     assert preview.base_stats["impact"] == pytest.approx(136.0)
-    assert preview.out_of_combat_stats["impact"] == pytest.approx(160.48)
+    assert preview.out_of_combat_stats["impact"] == 160
     assert any(
         item.stat == "impact" and item.layer == "out-of-combat-percent"
         for item in preview.provenance
@@ -322,19 +320,17 @@ def test_additional_ability_reads_current_impact_after_real_engine_panel_buff() 
             supporting=(QINGYI,),
             move_entry_id="move-entry:ye:1431:basic-fast-1",
             qingyi_equipment_build=True,
-            qingyi_wengine_id="wengine:14136",
-            condition_values={WEAPON_SOUL_LOCK_ACTIVE: True},
+            qingyi_wengine_id="wengine:14125",
             enabled_rule_item_ids=(
                 EXTRA_ABILITY_RULE,
-                WEAPON_SOUL_LOCK_RULE,
-                WEAPON_SOUL_LOCK_MAX_RULE,
+                WEAPON_TEA_STACK_RULE,
             ),
-            rule_stack_counts={WEAPON_SOUL_LOCK_RULE: 3},
+            rule_stack_counts={WEAPON_TEA_STACK_RULE: 30},
         )
     )
     snapshots = {item["character_id"]: item["stats"] for item in result["resolved_character_snapshots"]}
-    assert snapshots[QINGYI]["impact"] == pytest.approx(163.2)
-    assert snapshots[QINGYI]["attack"] == pytest.approx(1_730.4048)
+    assert snapshots[QINGYI]["impact"] == pytest.approx(160.0 * 1.21)
+    assert snapshots[QINGYI]["attack"] == pytest.approx(1_471.0 + (160.0 * 1.21 - 120.0) * 6.0)
     assert snapshots[YE]["attack"] == pytest.approx(900.0)
     traces = result["panel_traces"]
     impact_extra = next(
@@ -343,14 +339,14 @@ def test_additional_ability_reads_current_impact_after_real_engine_panel_buff() 
         if item["effect_id"] == "effect:character:1251:extra-ability:impact-to-attack"
     )
     assert impact_extra["recipient_character_id"] == QINGYI
-    assert impact_extra["resolved_value"] == pytest.approx(259.2)
+    assert impact_extra["resolved_value"] == pytest.approx((160.0 * 1.21 - 120.0) * 6.0)
     weapon_impacts = [
         item["resolved_value"]
         for item in traces
         if item["recipient_character_id"] == QINGYI
-        and item["effect_id"].startswith("effect:wengine:14136:owner:1251:soul-lock-")
+        and item["effect_id"] == "effect:wengine:14125:owner:1251:impact-per-tea-stack"
     ]
-    assert sorted(weapon_impacts) == pytest.approx([10.88, 16.32])
+    assert weapon_impacts == pytest.approx([160.0 * 0.21])
     assert result["totals"]["expected"]["complete"] is True
 
     capped = calculate_payload(

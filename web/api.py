@@ -174,6 +174,7 @@ def preview_drive_discs(payload: dict[str, Any] = Body(default={})) -> JSONRespo
         view = build_registered_drive_disc_editor_view(
             owner,
             tuple(discs),
+            current_operator=payload.get("current_operator"),
             team_character_ids=team_ids,
             condition_context=conditions,
             formation_character_ids=formation_ids,
@@ -236,8 +237,12 @@ def preview_build(payload: dict[str, Any] = Body(default={})) -> JSONResponse:
         wengine_id = payload.get("wengine_id")
         if wengine_id is not None and not str(wengine_id).strip():
             wengine_id = None
+        initial_crit_enabled = payload.get("initial_crit_enabled", True)
+        if not isinstance(initial_crit_enabled, bool):
+            raise ValueError("initial_crit_enabled must be boolean")
         view = build_registered_build_preview(
             character_id,
+            initial_crit_enabled=initial_crit_enabled,
             team_character_ids=team_ids,
             formation_character_ids=formation_ids,
             level=int(payload.get("level", 60)),
@@ -375,6 +380,16 @@ def preview_definition(payload: dict[str, Any] = Body(default={})) -> JSONRespon
                 ],
             },
         )
+
+
+@app.post("/api/v1/moves/rules")
+def preview_move_rules(payload: dict[str, Any] = Body(default={})) -> JSONResponse:
+    from core.presentation.calculation_service import calculate_payload
+
+    try:
+        return JSONResponse(content=calculate_payload(payload, preview_rules=True))
+    except (TypeError, ValueError, KeyError) as exc:
+        return JSONResponse(status_code=400, content={"diagnostics": [{"message": str(exc)}]})
 
 
 @app.post("/api/v1/moves/calculate")

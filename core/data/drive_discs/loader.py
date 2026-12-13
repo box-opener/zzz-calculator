@@ -18,7 +18,7 @@ DRIVE_DISC_SET_IDS = (
     "31800", "31900", "32200", "32300", "32400", "32500", "32600",
     "32700", "32800", "32900", "33000", "33100", "33200", "33300",
     "33400", "33500", "33600", "33700", "33800", "33900", "34000",
-    "34100", "34200",
+    "34100", "34200", "34300", "34400",
 )
 
 
@@ -33,10 +33,14 @@ def load_drive_disc_record(set_id: str) -> dict[str, Any]:
     return payload
 
 
+def source_version_for(set_id: str) -> str:
+    return "3.4" if set_id in {"34300", "34400"} else SOURCE_VERSION
+
+
 def source_url_for(set_id: str) -> str:
     if set_id not in DRIVE_DISC_SET_IDS:
         raise ValueError(f"unsupported reviewed Drive Disc set: {set_id}")
-    return SOURCE_URL_TEMPLATE.format(set_id=set_id)
+    return f"https://static.nanoka.cc/zzz/{source_version_for(set_id)}/zh/equipment/{set_id}.json"
 
 
 __all__ = [
@@ -45,4 +49,5 @@ __all__ = [
     "SOURCE_VERSION",
     "load_drive_disc_record",
     "source_url_for",
+    "source_version_for",
 ]

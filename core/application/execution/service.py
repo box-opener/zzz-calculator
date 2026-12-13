@@ -27,6 +27,7 @@ from core.types import (
     DamageType,
     CurrentPenetrationForceValueSource,
     DirectDamageEvent,
+    SharpenedDamageEvent,
     DisorderDamageEvent,
     PolarDisorderDamageEvent,
     PenetrationDamageEvent,
@@ -97,6 +98,7 @@ from .contracts import (
     InstantiatedDamageEvent,
     MoveCalculationExecution,
     MoveCalculationRequest,
+    TurbulenceCandidate,
 )
 from .event_factory import instantiate_damage_event
 from .modifiers import (
@@ -129,19 +131,18 @@ def _anomaly_tick_multiplier(
     return instantiated.event.multiplier
 
 
-def _turbulence_multiplier_for_history(record: AnomalyRecord) -> float | None:
-    """Use the selected static record's full remaining duration for Turbulence.
-
-    Static single-character records carry the maximum current duration. The
-    service does not replay duration or anomaly timing; explicit callers may
-    provide a record whose duration represents the duration available at the
-    trigger.
-    """
-
+def _turbulence_multiplier_for_history(
+    record: AnomalyRecord, remaining_seconds: float | None = None,
+) -> float | None:
+    """Use full duration for Wind-first, or remaining time for Wind-second."""
     duration = record.duration
     if not isinstance(duration, Resolved):
         return None
     seconds = max(float(duration.value), 0.0)
+    if remaining_seconds is not None:
+        if not 0 <= remaining_seconds <= seconds:
+            raise ValueError(f"乱流剩余时间须在 0 至 {seconds:g} 秒之间")
+        seconds = remaining_seconds
     element = record.element
     if element in {Element.PHYSICAL, Element.LINREN}:
         return 8.0 + floor(seconds + 1e-9) * 0.075
@@ -332,6 +333,12 @@ class DirectMoveApplicationService:
                 global_panel_application.applied_panel_effect_ids,
             )
             source_diagnostics = (*source_diagnostics, *discharge_source_diagnostics)
+        if isinstance(main_template, PolarDisorderDamageEventTemplate):
+            request, polar_diagnostics = _prepare_polar_anomaly_source(
+                request, global_panel_application.character_snapshots, rule_items,
+                self._matcher, global_panel_application.applied_panel_effect_ids,
+            )
+            source_diagnostics = (*source_diagnostics, *polar_diagnostics)
         main_event = instantiate_damage_event(
             main_template,
             multiplier.multiplier,
@@ -339,6 +346,7 @@ class DirectMoveApplicationService:
             target_enemy=request.target_snapshot.enemy_id,
             created_at=request.battle_time,
             repeat_count=main_repeat_count,
+            polarity_anomaly_source_choice=request.polarity_anomaly_source_choice,
             luminance_source_choice=request.luminance_source_choice,
             luminance_special_source=special_source,
             burnice_anomaly_source_choice=request.burnice_anomaly_source_choice,
@@ -472,7 +480,10 @@ class DirectMoveApplicationService:
             ]
         ] = [(main_event, (main_event.template_id,), main_matches, panel_application)]
         seen_semantics = {main_event.semantic_id}
+        triggered_once: set[EffectId] = set()
         settled_damage_values = {}
+        turbulence_triggers = {}
+        candidates = ()
         replace_disorder_with_turbulence = False
         turbulence_lineage: dict[DamageEventSemanticId, DamageEventSemanticId] = {}
         while queue:
@@ -487,6 +498,8 @@ class DirectMoveApplicationService:
                 settled_damage_values,
             )
             event_outputs.append(calculation[0])
+            if isinstance(instantiated.event, TurbulenceDamageEvent):
+                turbulence_triggers[instantiated.semantic_id] = instantiated.event.wind_anomaly_triggerer
             traces.append(
                 DamageEventExecutionTrace(
                     semantic_id=instantiated.semantic_id,
@@ -550,6 +563,9 @@ class DirectMoveApplicationService:
                     continue
                 if not isinstance(effect_application.effect, EventCreationEffect):
                     continue
+                creation = effect_application.effect
+                if creation.result.once_per_move and creation.rule.effect_id in triggered_once:
+                    continue
                 child_template = (
                     _find_template(
                         request,
@@ -598,6 +614,8 @@ class DirectMoveApplicationService:
                 if created is None:
                     continue
                 child, child_ancestry = created
+                if creation.result.once_per_move:
+                    triggered_once.add(creation.rule.effect_id)
                 if turbulence_parent is not None:
                     turbulence_lineage[child.semantic_id] = turbulence_parent
                 if isinstance(child.event, PolarDisorderDamageEvent):
@@ -606,7 +624,7 @@ class DirectMoveApplicationService:
                         application.character_snapshots,
                         rule_items,
                         self._matcher,
-                        application.applied_panel_effect_ids,
+                        panel_application.applied_panel_effect_ids,
                     )
                     move_diagnostics.extend(polar_source_diagnostics)
                 child_history, child_history_diagnostics = _history_records_for_event(
@@ -616,7 +634,7 @@ class DirectMoveApplicationService:
                     (),
                     matcher=self._matcher,
                     rule_items=rule_items,
-                    applied_panel_effect_ids=application.applied_panel_effect_ids,
+                    applied_panel_effect_ids=panel_application.applied_panel_effect_ids,
                 )
                 request = replace(request, history_records=child_history)
                 if request.history_record_mode is HistoryRecordMode.STATIC_SINGLE_CHARACTER:
@@ -697,6 +715,20 @@ class DirectMoveApplicationService:
                             "so the maximum candidate cannot be confirmed.",
                         )
                     )
+            candidates = tuple(
+                TurbulenceCandidate(
+                    trigger_id=turbulence_triggers[item.semantic_id],
+                    semantic_id=item.semantic_id,
+                    value=item.known_value,
+                    multiplier=next((
+                        node.value.value for node in item.result.breakdown
+                        if node.node is CalculationNode.TURBULENCE_TOTAL_MULTIPLIER
+                        and isinstance(node.value, Resolved)
+                    ), None) if item.result else None,
+                    selected=item is selected_turbulence,
+                )
+                for item in turbulence_outputs
+            )
             if selected_turbulence is None:
                 event_outputs = non_turbulence_outputs
             else:
@@ -749,6 +781,7 @@ class DirectMoveApplicationService:
             output=output,
             resolved_character_snapshots=panel_application.character_snapshots,
             event_traces=tuple(traces),
+            turbulence_candidates=candidates,
             panel_traces=panel_application.panel_traces,
         )
 
@@ -835,6 +868,7 @@ class DirectMoveApplicationService:
             element=calculation_event.metadata.element,
             status=calculation.status,
             result=calculation.result,
+            dealer_id=str(calculation_event.metadata.damage_dealer),
             diagnostics=all_diagnostics,
             repeat_count=instantiated.repeat_count,
             crit_capability=_crit_capability(
@@ -1054,7 +1088,9 @@ class DirectMoveApplicationService:
                     DiagnosticKind.MISSING_DATA,
                     "Turbulence cannot use a Wind Weathering record as its source.",
                 )
-            turbulence_multiplier = _turbulence_multiplier_for_history(source_record)
+            turbulence_multiplier = _turbulence_multiplier_for_history(
+                source_record, request.turbulence_remaining_seconds,
+            )
             if turbulence_multiplier is None:
                 return _diagnostic(
                     str(record_id),
@@ -1815,14 +1851,18 @@ def _duration_scaled_anomaly_repeat_count(
     instantiated: InstantiatedDamageEvent,
     records: tuple[AnomalyRecord, ...],
 ) -> InstantiatedDamageEvent:
-    """Scale a full Ether/Xuanmo Anomaly repeat to its final record duration."""
+    """Scale full DoT entries to the selected record's duration."""
+    element = instantiated.event.metadata.element
+    extended = (entry.character_id, element) in {
+        ("character:1641", Element.FIRE), ("character:1651", Element.ELECTRIC),
+    }
 
     if (
         entry.multiplier_relation.value != "unit-repeat"
         or not isinstance(instantiated.event, AttributeAnomalyDamageEvent)
-        or instantiated.event.metadata.element not in {Element.ETHER, Element.XUANMO}
+        or (not extended and element not in {Element.ETHER, Element.XUANMO})
         or len(entry.multiplier_variants) != 1
-        or entry.multiplier_variants[0].repeat_count not in {20, 26}
+        or entry.multiplier_variants[0].repeat_count not in {10, 20, 26}
         or entry.multiplier_variants[0].repeat_count_parameter_id is not None
     ):
         return instantiated
@@ -1836,7 +1876,8 @@ def _duration_scaled_anomaly_repeat_count(
     )
     if record is None or not isinstance(record.duration, Resolved):
         return instantiated
-    ticks = max(0, floor(float(record.duration.value) * 2.0 + 1e-9))
+    frequency = 1 if element == Element.ELECTRIC else 2
+    ticks = max(0, floor(float(record.duration.value) * frequency + 1e-9))
     return replace(instantiated, repeat_count=ticks)
 
 
@@ -1890,12 +1931,12 @@ def _disorder_duration_diagnostic(
     scenario,
     records: tuple[AnomalyRecord, ...],
 ) -> CalculationDiagnostic | None:
-    """Reject explicit remaining-time inputs beyond Aria's active record."""
+    """Reject explicit remaining-time inputs beyond the active record."""
 
-    if not isinstance(event, DisorderDamageEvent) or event.metadata.element not in {
-        Element.ETHER,
-        Element.XUANMO,
-    } or len(entry.multiplier_variants) != 1:
+    if not isinstance(event, DisorderDamageEvent) or len(entry.multiplier_variants) != 1:
+        return None
+    if (event.metadata.element not in {Element.ETHER, Element.XUANMO}
+            and entry.character_id not in {"character:1641", "character:1651"}):
         return None
     parameter_id = entry.multiplier_variants[0].parameter_value_id
     if parameter_id is None:
@@ -1932,7 +1973,7 @@ def _disorder_duration_diagnostic(
         str(entry.entry_id),
         "remaining-time-exceeds-active-duration",
         DiagnosticKind.DATA_QUALITY,
-        "The selected Disorder remaining time exceeds the active Ether/Xuanmo Anomaly record duration.",
+        "The selected Disorder remaining time exceeds the active Anomaly record duration.",
         original_text=(
             f"selected {parameter.value} duration units, active record allows at most "
             f"{maximum} units"
@@ -2027,6 +2068,7 @@ def _prepare_remielle_flare_source(
         source_event,
         snapshots,
         request.base_calculation_modifiers,
+        current_template_id=EventTemplateId(f"template:luminance-source:{choice.slot_id}"),
     )
     matches = matcher.match_rule_items(rule_items, source_context)
     source_effects = _matched_effects(matches, rule_items, source_scenario)
@@ -2782,6 +2824,10 @@ def _declared_static_disorder_source(
 
 
 def _crit_capability(event: DamageEvent, modifiers=()) -> CritCapability:
+    if isinstance(event, (LuminanceDamageEvent, SpecialLuminanceDamageEvent)) and any(
+        item.modifier_path is CalculationNode.SHARED_ANOMALY_CRIT_RATE for item in modifiers
+    ):
+        return CritCapability.ANOMALY_INDEPENDENT
     if isinstance(event, DischargeDamageEvent):
         rate_overrides = tuple(
             item
@@ -2827,14 +2873,15 @@ def _display_snapshots(
     mode: CritDisplayMode,
 ) -> tuple[CharacterSnapshot, ...]:
     if mode is CritDisplayMode.EXPECTED or not isinstance(
-        event, (DirectDamageEvent, PenetrationDamageEvent)
+        event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)
     ):
         return snapshots
     if not isinstance(event.crit_rule, StandardCritRule):
         return snapshots
     if event.crit_rule.guaranteed:
         return snapshots
-    value = 0.0 if mode is CritDisplayMode.NON_CRIT else 1.0
+    maximum = 2.0 if isinstance(event, SharpenedDamageEvent) else 1.0
+    value = 0.0 if mode is CritDisplayMode.NON_CRIT else maximum
     updated: list[CharacterSnapshot] = []
     for snapshot in snapshots:
         if snapshot.character_id != event.crit_rule.stat_owner:
@@ -2850,6 +2897,13 @@ def _display_snapshots(
             )
         )
     return tuple(updated)
+
+
+_EVENT_STAT_FIELDS = {
+    CalculationNode.CHARACTER_CURRENT_CRIT_RATE: "crit_rate",
+    CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE: "crit_damage",
+    CalculationNode.CHARACTER_CURRENT_PENETRATION_RATE: "penetration_rate",
+}
 
 
 def _apply_event_stat_modifiers(
@@ -2874,16 +2928,14 @@ def _apply_event_stat_modifiers(
                 )
             )
             continue
-        if modifier.modifier_path not in {
-            CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
-            CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE,
-        }:
+        field_name = _EVENT_STAT_FIELDS.get(modifier.modifier_path)
+        if field_name is None:
             diagnostics.append(
                 _diagnostic(
                     str(modifier.effect_id),
                     "event-stat-node",
                     DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                    "Stage-018 only applies event-level current crit-rate and crit-damage modifiers",
+                    "only event-level current crit-rate, crit-damage, and penetration-rate modifiers are applied",
                 )
             )
             continue
@@ -2893,15 +2945,11 @@ def _apply_event_stat_modifiers(
                     str(modifier.effect_id),
                     "event-stat-operation",
                     DiagnosticKind.AMBIGUOUS_SEMANTICS,
-                    "event-level current crit-rate and crit-damage modifiers support ADD only",
+                    "event-level stat modifiers support ADD only",
                 )
             )
             continue
-        current = (
-            target.settlement_stats.crit_rate
-            if modifier.modifier_path is CalculationNode.CHARACTER_CURRENT_CRIT_RATE
-            else target.settlement_stats.crit_damage
-        )
+        current = getattr(target.settlement_stats, field_name)
         if not isinstance(current, Resolved) or not isinstance(
             modifier.value, Resolved
         ):
@@ -2910,7 +2958,7 @@ def _apply_event_stat_modifiers(
                     str(modifier.effect_id),
                     "event-stat-value",
                     DiagnosticKind.MISSING_DATA,
-                    "event-level crit-rate or crit-damage modifier value is unresolved",
+                    "event-level stat modifier value is unresolved",
                 )
             )
             continue
@@ -2918,12 +2966,7 @@ def _apply_event_stat_modifiers(
             target,
             settlement_stats=replace(
                 target.settlement_stats,
-                **(
-                    {"crit_rate": Resolved(current.value + modifier.value.value)}
-                    if modifier.modifier_path
-                    is CalculationNode.CHARACTER_CURRENT_CRIT_RATE
-                    else {"crit_damage": Resolved(current.value + modifier.value.value)}
-                ),
+                **{field_name: Resolved(current.value + modifier.value.value)},
             ),
         )
     return tuple(index[item.character_id] for item in snapshots)
@@ -2936,7 +2979,7 @@ def _apply_guaranteed_crit_effects(
 ) -> DamageEvent:
     if not effect_ids:
         return event
-    if not isinstance(event, (DirectDamageEvent, PenetrationDamageEvent)) or not isinstance(
+    if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
         event.crit_rule, StandardCritRule
     ):
         for effect_id in effect_ids:
@@ -2965,13 +3008,12 @@ def _apply_event_multiplier_modifiers(
     if not modifiers:
         return event
     if isinstance(event, (LuminanceDamageEvent, SpecialLuminanceDamageEvent)):
-        # The Luminance calculator applies its Skill-multiplier effects after
-        # the source AP contribution, which preserves Remielle's explicit
-        # (base + AP) * Cinema-4 order.
+        # Flare scales the base by (1 + current AP bonus) and Cinema 4
+        # exactly once in the Luminance calculator.
         return event
     if not isinstance(
         event,
-        (DirectDamageEvent, PenetrationDamageEvent, DischargeDamageEvent),
+        (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent, DischargeDamageEvent),
     ):
         diagnostics.append(
             _diagnostic(

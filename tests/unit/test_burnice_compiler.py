@@ -438,10 +438,10 @@ def test_burnice_source_generation_keeps_current_operator_panel_recipient() -> N
         for item in result["resolved_character_snapshots"]
     }
     assert snapshots["character:1171"]["attack"] == pytest.approx(
-        _stats_for("character:1171")["attack"] + 1000.0
+        int(_stats_for("character:1171")["attack"]) + 1000.0
     )
     assert snapshots["character:1371"]["attack"] == pytest.approx(
-        _stats_for("character:1371")["attack"]
+        int(_stats_for("character:1371")["attack"])
     )
     discharge = _event(result, "potential1:special-throw-discharge")
     assert discharge["modes"]["expected"]["anomaly_effect_strength_trace"]["character_id"] == "character:1371"

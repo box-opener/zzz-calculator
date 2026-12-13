@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from math import ceil, floor
 import json
 from pathlib import Path
 
@@ -748,15 +749,14 @@ def test_registered_editor_and_signature_build_preview_use_defaults_and_panel_va
     assert preview.complete
     assert not preview.diagnostics
     assert preview.out_of_combat_stats["hp"] == pytest.approx(
-        preview.base_stats["hp"] * 1.3
+        ceil(preview.base_stats["hp"] * 1.3)
     )
     assert preview.out_of_combat_stats["attack"] == pytest.approx(
         preview.base_stats["attack"] + 713.0
     )
     assert preview.out_of_combat_stats["penetration_force"] == pytest.approx(
-        preview.out_of_combat_stats["attack"]
-        * 0.30
-        + preview.out_of_combat_stats["hp"] * 0.10
+        floor(preview.out_of_combat_stats["attack"] * 0.30)
+        + floor(preview.out_of_combat_stats["hp"] * 0.10)
     )
 
 

@@ -227,7 +227,9 @@ def test_koleda_reviewed_curves_keep_element_scope_and_potential_projection() ->
         if str(item.rule_id) == "rule:character:1101:potential2:non-vanguard-team-crit-damage"
     )
     assert p2_rule.effects[0].result.value.value == pytest.approx(0.11)
-    assert any("锋御" in item.original_text for item in p2_rule.diagnostics)
+    sharp = next(item for item in potential2.rule_items if item.rule_id.endswith(":vanguard-sharp-crit"))
+    assert sharp.effects[0].result.value.value == pytest.approx(0.04)
+    assert not p2_rule.diagnostics
 
 
 def test_koleda_ben_cooperation_uses_team_membership_and_potential1_no_switch_state() -> None:

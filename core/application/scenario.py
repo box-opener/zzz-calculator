@@ -66,6 +66,17 @@ class ScenarioCondition:
             raise ValueError("static conditions must have a resolved value")
 
 
+# Wind agents share one fact about the target. Each may declare it, while
+# CalculationScenario still holds exactly one value for the whole team.
+WIND_WEATHERED = ScenarioCondition(
+    ScenarioConditionId("condition:enemy:wind-weathered"),
+    "目标当前处于风化状态",
+    "风化状态统一作用于风属性增伤、浸染易伤和自动乱流。",
+    ConditionResolution.USER_SELECTED,
+    False,
+)
+
+
 @dataclass(frozen=True, slots=True)
 class ScenarioIntegerParameter:
     parameter_id: ScenarioParameterId

@@ -101,9 +101,9 @@ def test_equipment_build_assembles_white_percent_and_flat_layers_in_order() -> N
     result = assemble_build(definition)
 
     assert result.complete is True
-    assert result.initial_stats.attack == Resolved(3056.8)
-    assert result.initial_snapshot.initial_stats.attack == Resolved(3056.8)
-    assert result.character_snapshot.settlement_stats.attack == Resolved(3056.8)
+    assert result.initial_stats.attack == Resolved(3056.0)
+    assert result.initial_snapshot.initial_stats.attack == Resolved(3056.0)
+    assert result.character_snapshot.settlement_stats.attack == Resolved(3056.0)
     assert [item.contribution_id for item in result.provenance] == [
         "weapon:attack",
         "disc:attack-percent",

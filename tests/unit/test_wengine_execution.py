@@ -28,6 +28,7 @@ from core.application.matching import EffectMatchContext, EffectMatcher
 from core.application.execution.event_factory import instantiate_direct_damage_event
 from core.application.matching import EffectMatchStatus
 from core.data.loader import load_character_record
+from core.presentation.registry import registration_for
 from core.types import (
     BattleStateId,
     CalculationNode,
@@ -232,7 +233,7 @@ def test_ye_signature_veil_adds_damage_and_crit_damage_only_when_selected() -> N
     definition = _ye_definition()
     weapon = compile_wengine(
         WEngineBuildInput(WENGINE_YE_ID, YE_ID),
-        equipped_character_role=CharacterRole.ATTACK,
+        owner_capabilities=registration_for(YE_ID).equipment_capabilities,
     )
     request = _request(
         definition,
@@ -306,7 +307,7 @@ def test_stage_18_2_5_team_damage_effects_use_the_existing_damage_lane() -> None
     ):
         weapon = compile_wengine(
             WEngineBuildInput(wengine_id, ASTRA_ID),
-            equipped_character_role=CharacterRole.SUPPORT,
+            owner_capabilities=registration_for(ASTRA_ID).equipment_capabilities,
         )
         condition_id = next(
             item.condition_id
@@ -453,3 +454,169 @@ def test_song_of_noise_two_stack_attack_effect_applies_to_the_entire_team() -> N
     }
     assert snapshots[YE_ID].settlement_stats.attack == Resolved(1100.0)
     assert snapshots[ASTRA_ID].settlement_stats.attack == Resolved(880.0)
+
+
+def _payload_request(team_ids: list[str], move_entry_id: str | None = None) -> dict:
+    from core.application.rules import RuleEligibility
+    from core.presentation import registry
+
+    configs = {}
+    defs = []
+    for cid in team_ids:
+        reg = registry.registration_for(cid)
+        cfg = {
+            f.field_id: f.value
+            for f in reg.config_fields({}, tuple(team_ids))
+            if not f.field_id.startswith("skill_level:")
+        }
+        configs[cid] = cfg
+        defs.append(registry.compile_registered_definition(cid, cfg, tuple(team_ids)))
+    entry_id = move_entry_id or str(defs[0].move_entries[0].entry_id)
+    return {
+        "primary_character_id": team_ids[0],
+        "supporting_character_ids": team_ids[1:],
+        "team_character_ids": list(team_ids),
+        "formation_character_ids": list(team_ids),
+        "move_entry_id": entry_id,
+        "compile_configs": configs,
+        "character_builds": {
+            cid: {
+                "level": 60,
+                "build_mode": "equipment-build",
+                "wengine_level": 60,
+                "wengine_refinement": 1,
+            }
+            for cid in team_ids
+        },
+        "enemy": {
+            "enemy_id": "enemy:release",
+            "level": 70,
+            "initial_defense": 794.0,
+            "damage_resistance": {},
+            "damage_reduction": 0.0,
+            "stun_vulnerability_bonus": 0.5,
+            "is_stunned": True,
+        },
+        "rule_stack_counts": {},
+        "selected_trigger_inputs": [],
+        "condition_values": {
+            str(cond.condition_id): bool(cond.value) if cond.value is not None else False
+            for d in defs
+            for cond in d.scenario_conditions
+            if cond.resolution.value != "static"
+        },
+        "parameter_values": {
+            str(par.parameter_id): par.value if par.value is not None else (par.minimum or 1)
+            for d in defs
+            for par in d.scenario_parameters
+        },
+        "enabled_rule_item_ids": [
+            str(r.rule_id)
+            for d in defs
+            for r in d.rule_items
+            if r.eligibility is RuleEligibility.ELIGIBLE
+        ],
+    }
+
+
+def test_cloud_cleave_cross_equip_on_non_ye_attack_does_not_crash() -> None:
+    from core.presentation.calculation_service import calculate_payload
+
+    payload = _payload_request(["character:1041"])
+    payload["character_builds"]["character:1041"]["wengine_id"] = "wengine:14143"
+    result = calculate_payload(payload)
+    assert result["totals"]["expected"]["complete"] is True
+    assert result["totals"]["expected"]["value"] > 0
+
+
+def test_off_field_wearer_wengine_event_modifiers_apply_to_supporting_events() -> None:
+    from core.presentation.calculation_service import calculate_payload
+
+    for wengine_id, rule_id, extra_conditions, stack_counts, expected_value in (
+        (
+            "wengine:13009",
+            "rule:wengine:13009:owner:1561:target-anomaly-damage",
+            {"condition:wengine:13009:owner:1561:anomaly-in-field-active": True},
+            {},
+            0.15,
+        ),
+        (
+            "wengine:14117",
+            "rule:wengine:14117:owner:1561:ex-assist-damage-per-stack",
+            {},
+            {"rule:wengine:14117:owner:1561:ex-assist-damage-per-stack": 10},
+            0.35,
+        ),
+    ):
+        payload = _payload_request(["character:1641", "character:1561"], "move-entry:character:1641:disorder")
+        payload["character_builds"]["character:1561"]["wengine_id"] = wengine_id
+        for key in list(payload["condition_values"]):
+            if "velina" in key or "1561" in key or "wind" in key:
+                payload["condition_values"][key] = True
+        payload["condition_values"].update(extra_conditions)
+        payload["enabled_rule_item_ids"].append(rule_id)
+        payload["rule_stack_counts"] = dict(stack_counts)
+
+        result = calculate_payload(payload)
+        velina_events = [
+            ev for ev in result["events"]
+            if "1561" in ev["semantic_id"] and ev.get("damage_subtype") in {"turbulence", "discharge"}
+        ]
+        assert velina_events
+        for ev in velina_events:
+            matched = [
+                m["value"]
+                for m in ev["common_application_trace"]["applied_modifiers"]
+                if wengine_id.split(":")[1] in m["effect_id"]
+            ]
+            assert any(abs(v - expected_value) < 1e-9 for v in matched)
+
+
+def test_game_ball_applies_to_sharpened_while_blazing_laurel_crit_damage_does_not() -> None:
+    from core.presentation.calculation_service import calculate_payload
+
+    w14116 = compile_wengine(
+        WEngineBuildInput("wengine:14116", CharacterId("character:1161")),
+        owner_capabilities=registration_for("character:1161").equipment_capabilities,
+    )
+    w14002 = compile_wengine(
+        WEngineBuildInput("wengine:14002", CharacterId("character:1031")),
+        owner_capabilities=registration_for("character:1031").equipment_capabilities,
+    )
+
+    def _run(primary_id: str, move_entry_id: str, *, enable_14116: bool = True, enable_14002: bool = True):
+        payload = _payload_request([primary_id, "character:1161", "character:1031"], move_entry_id)
+        if enable_14116:
+            payload["character_builds"]["character:1161"]["wengine_id"] = "wengine:14116"
+            for cond in w14116.scenario_conditions:
+                payload["condition_values"][str(cond.condition_id)] = True
+            payload["enabled_rule_item_ids"].extend(str(r.rule_id) for r in w14116.rule_items)
+            payload["rule_stack_counts"] = {"rule:wengine:14116:owner:1161:depression-target-stacks": 20}
+        if enable_14002:
+            payload["character_builds"]["character:1031"]["wengine_id"] = "wengine:14002"
+            for cond in w14002.scenario_conditions:
+                payload["condition_values"][str(cond.condition_id)] = True
+            payload["enabled_rule_item_ids"].extend(str(r.rule_id) for r in w14002.rule_items)
+        return calculate_payload(payload)
+
+    base_sharpened = _run("character:1601", "move-entry:character:1601:1601101", enable_14116=False, enable_14002=False)
+    laurel_only = _run("character:1601", "move-entry:character:1601:1601101", enable_14116=True, enable_14002=False)
+    both_sharpened = _run("character:1601", "move-entry:character:1601:1601101", enable_14116=True, enable_14002=True)
+
+    # Vanguard / Sharpened ignores in-combat crit damage (14116), but benefits from crit rate (14002)
+    assert laurel_only["totals"]["expected"]["value"] == base_sharpened["totals"]["expected"]["value"]
+    assert both_sharpened["totals"]["expected"]["value"] > base_sharpened["totals"]["expected"]["value"]
+    sharpened_mods = {
+        m["effect_id"]: m["value"]
+        for m in both_sharpened["events"][0]["common_application_trace"]["event_stat_modifiers"]
+    }
+    assert sharpened_mods["effect:wengine:14002:owner:1031:target-crit-rate"] == 0.12
+    assert "effect:wengine:14116:owner:1161:depression-crit-damage" not in sharpened_mods
+
+    anomaly_result = _run("character:1641", "move-entry:character:1641:anomaly")
+    anomaly_mods = {
+        m["effect_id"]
+        for m in anomaly_result["events"][0]["common_application_trace"]["event_stat_modifiers"]
+    }
+    assert "effect:wengine:14002:owner:1031:target-crit-rate" not in anomaly_mods
+    assert "effect:wengine:14116:owner:1161:depression-crit-damage" not in anomaly_mods

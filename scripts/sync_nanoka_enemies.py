@@ -1,6 +1,6 @@
 """Refresh the offline enemy catalog from an explicitly selected Nanoka version.
 
-Run from the repository root: python scripts/sync_nanoka_enemies.py --version 3.2
+Run from the repository root: python scripts/sync_nanoka_enemies.py --version 3.4
 """
 import argparse
 import concurrent.futures
@@ -67,5 +67,5 @@ def sync(version):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version',default='3.2')
+    parser.add_argument('--version',default='3.4')
     sync(parser.parse_args().version)

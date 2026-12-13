@@ -212,7 +212,7 @@ def test_pulchra_live_source_registry_signature_and_defaults() -> None:
     assert build_preview.status_code == 200, build_preview.text
     preview = build_preview.json()
     assert preview["complete"] is True
-    assert preview["out_of_combat_stats"]["attack"] == pytest.approx(665.8333 + 624)
+    assert preview["out_of_combat_stats"]["attack"] == pytest.approx(665 + 624)
 
 
 def test_pulchra_reviewed_direct_curves_and_cinema_skill_levels() -> None:

@@ -181,6 +181,15 @@ def test_crit_region_returns_expected_value_multiplier() -> None:
     assert breakdown[CalculationNode.DAMAGE_STANDARD_CRIT_REGION] == 1.5
 
 
+def test_crit_region_clamps_negative_crit_damage_at_zero() -> None:
+    result = calculate_crit_region(CritRegionInput(crit_rate=0.8, crit_damage=-0.25))
+    breakdown = _breakdown(result)
+
+    assert result.value == 1.0
+    assert breakdown[CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE] == 0.0
+    assert breakdown[CalculationNode.DAMAGE_STANDARD_CRIT_REGION] == 1.0
+
+
 def test_anomaly_crit_region_does_not_emit_ordinary_crit_nodes() -> None:
     result = calculate_anomaly_crit_region(
         AnomalyCritRegionInput(crit_rate=1.0, crit_damage=0.5)
@@ -221,22 +230,24 @@ def test_disorder_bonus_region_defaults_to_one() -> None:
 
 def test_historical_anomaly_subtype_bonus_regions_use_distinct_nodes() -> None:
     discharge = calculate_discharge_damage_bonus_region(
-        DischargeDamageBonusRegionInput(0.1)
+        DischargeDamageBonusRegionInput(damage_bonus=0.1, anomaly_damage_bonus=0.2)
     )
     turbulence = calculate_turbulence_damage_bonus_region(
-        TurbulenceDamageBonusRegionInput(0.2)
+        TurbulenceDamageBonusRegionInput(damage_bonus=0.2, anomaly_damage_bonus=0.1)
     )
     luminance = calculate_luminance_anomaly_damage_bonus_region(
         LuminanceAnomalyDamageBonusRegionInput(0.3)
     )
 
     assert _breakdown(discharge) == {
-        CalculationNode.DISCHARGE_DAMAGE_BONUS: 0.1,
-        CalculationNode.DISCHARGE_DAMAGE_BONUS_REGION: 1.1,
+        CalculationNode.ANOMALY_DAMAGE_BONUS: pytest.approx(0.2),
+        CalculationNode.DISCHARGE_DAMAGE_BONUS: pytest.approx(0.1),
+        CalculationNode.ANOMALY_DAMAGE_BONUS_REGION: pytest.approx(1.3),
     }
     assert _breakdown(turbulence) == {
-        CalculationNode.TURBULENCE_DAMAGE_BONUS: 0.2,
-        CalculationNode.TURBULENCE_DAMAGE_BONUS_REGION: 1.2,
+        CalculationNode.ANOMALY_DAMAGE_BONUS: pytest.approx(0.1),
+        CalculationNode.TURBULENCE_DAMAGE_BONUS: pytest.approx(0.2),
+        CalculationNode.ANOMALY_DAMAGE_BONUS_REGION: pytest.approx(1.3),
     }
     assert _breakdown(luminance) == {
         CalculationNode.LUMINANCE_ANOMALY_DAMAGE_BONUS: 0.3,

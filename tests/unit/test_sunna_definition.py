@@ -235,14 +235,14 @@ def test_sunna_registry_panel_catalog_signature_and_eligibility(raw_record) -> N
     assert not _sunna_additional_ability_eligibility((SUNNA_ID,))
 
 
-@pytest.mark.parametrize('engine, white_attack', [(None, 750.7503), ('wengine:14149', 1463.7503)])
+@pytest.mark.parametrize('engine, white_attack', [(None, 750), ('wengine:14149', 1463)])
 def test_sunna_core_attack_percent_adds_with_disc_percent_before_flat_attack(engine, white_attack):
     contributions = character_base_stat_contributions(SUNNA_ID)
     attack = next(item for item in contributions if item.stat.value == 'attack')
     assert attack.value.value == pytest.approx(.21)
     assert attack.layer.value == 'out-of-combat-percent'
     bare = build_registered_build_preview(SUNNA_ID, wengine_id=engine, discs=())
-    assert bare.out_of_combat_stats['attack'] == pytest.approx(white_attack * 1.21)
+    assert bare.out_of_combat_stats['attack'] == white_attack + white_attack * 21 // 100
     discs = [{
         'slot': 2, 'set_id': 'drive-disc:31000', 'main_stat': 'attack-flat',
         'substats': [{'stat': 'attack-percent', 'roll_count': 5},
@@ -252,10 +252,10 @@ def test_sunna_core_attack_percent_adds_with_disc_percent_before_flat_attack(eng
     }]
     preview = build_registered_build_preview(SUNNA_ID, wengine_id=engine, discs=discs)
     assert preview.complete
-    assert preview.base_stats['attack'] == pytest.approx(750.7503)
-    assert preview.out_of_combat_stats['attack'] == pytest.approx(white_attack * (1 + .21 + .15) + 316)
+    assert preview.base_stats['attack'] == 750
+    assert preview.out_of_combat_stats['attack'] == white_attack + white_attack * 36 // 100 + 316
     assert preview.stat_breakdown['attack'].white_value == pytest.approx(white_attack)
-    assert preview.stat_breakdown['attack'].additional_value == pytest.approx(white_attack * (.21 + .15) + 316)
+    assert preview.stat_breakdown['attack'].additional_value == white_attack * 36 // 100 + 316
     assert sum(item.stat == 'attack' and item.source_type == 'character'
                and item.layer == 'out-of-combat-percent' for item in preview.provenance) == 1
 
@@ -286,7 +286,7 @@ def test_imported_sunna_build_keeps_core_attack_percent_once_in_preview_and_exec
         'wengine_id': config['wengine']['id'], 'drive_discs': config['drive_discs'],
     }
     result = calculate_payload(raw)
-    expected = 1463.7503 * 1.21
+    expected = 1463 + 1463 * 21 // 100
     assert preview.out_of_combat_stats['attack'] == pytest.approx(expected)
     assert result['totals']['expected']['complete']
     assert result['resolved_character_snapshots'][0]['stats']['attack'] == pytest.approx(expected)
@@ -836,3 +836,195 @@ def test_cinema_six_markers_remain_ineligible_when_locked(raw_record) -> None:
     assert c6_damage.eligibility is RuleEligibility.INELIGIBLE
     assert c6_damage.effects == ()
     assert not any(item.template.template_id == _cat_gaze_template_id(SUNNA_ID) for item in definition.independent_derived_damage_events)
+
+
+def test_sunna_signature_wengine_rules_are_eligible_and_apply_team_attack_and_damage() -> None:
+    from core.presentation.registry import build_registered_wengine_editor_view
+    from core.presentation.calculation_service import calculate_payload
+    from tests.unit.test_release_agents import request as make_request
+
+    view = build_registered_wengine_editor_view(
+        "wengine:14149",
+        str(SUNNA_ID),
+        (CharacterId("character:1641"), SUNNA_ID),
+        condition_context={
+            "condition:wengine:14149:owner:1491:team-damage-buff-active": True,
+        },
+    )
+    assert [item.rule_id for item in view.rule_items] == [
+        "rule:wengine:14149:owner:1491:team-damage-buff",
+        "rule:wengine:14149:owner:1491:team-attack-buff",
+    ]
+    assert all(item.eligibility == "eligible" for item in view.rule_items)
+    assert all(item.availability == "available" for item in view.rule_items)
+
+    base_payload = make_request([1641, 1491], "anomaly", weapon=False)
+    base_payload["character_builds"][str(SUNNA_ID)]["wengine_id"] = "wengine:14149"
+    base_payload["condition_values"][
+        "condition:wengine:14149:owner:1491:team-damage-buff-active"
+    ] = False
+    preview = calculate_payload(base_payload, preview_rules=True)
+    assert "condition:wengine:14149:owner:1491:team-damage-buff-active" in preview["conditions"]
+    assert "rule:wengine:14149:owner:1491:team-damage-buff" in preview["rules"]
+    assert "rule:wengine:14149:owner:1491:team-attack-buff" in preview["rules"]
+
+    active_payload = make_request([1641, 1491], "anomaly", weapon=False)
+    active_payload["character_builds"][str(SUNNA_ID)]["wengine_id"] = "wengine:14149"
+    active_payload["condition_values"][
+        "condition:wengine:14149:owner:1491:team-damage-buff-active"
+    ] = True
+    active_payload["enabled_rule_item_ids"].extend(
+        [
+            "rule:wengine:14149:owner:1491:team-damage-buff",
+            "rule:wengine:14149:owner:1491:team-attack-buff",
+        ]
+    )
+    inactive_result = calculate_payload(base_payload)
+    active_result = calculate_payload(active_payload)
+    inactive_trace = inactive_result["events"][0]["modes"]["expected"][
+        "anomaly_effect_strength_trace"
+    ]
+    active_trace = active_result["events"][0]["modes"]["expected"][
+        "anomaly_effect_strength_trace"
+    ]
+    assert active_trace["attack"] == pytest.approx(inactive_trace["attack"] * 1.10)
+    assert active_trace["normal_bonus"] == pytest.approx(0.25)
+    assert active_result["totals"]["expected"]["value"] == pytest.approx(
+        inactive_result["totals"]["expected"]["value"] * 1.10 * 1.25
+    )
+
+
+def test_physical_support_and_ether_veil_support_wengine_cross_eligibility() -> None:
+    from core.presentation.registry import build_registered_wengine_editor_view
+    from core.presentation.calculation_service import calculate_payload
+    from tests.unit.test_release_agents import request as make_request
+
+    # Physical Support Yuzuha (1411) can trigger Sunna's Song of Noise (14149).
+    yuzuha_song = build_registered_wengine_editor_view(
+        "wengine:14149",
+        "character:1411",
+        (CharacterId("character:1411"),),
+        condition_context={
+            "condition:wengine:14149:owner:1411:team-damage-buff-active": True,
+        },
+    )
+    assert all(item.eligibility == "eligible" for item in yuzuha_song.rule_items)
+
+    # Both Lucia (1451) and Sunna (1491) can trigger Dream Forge (14145),
+    # while non-Ether-Veil Support Astra (1311) stays ineligible.
+    for owner in ("character:1451", str(SUNNA_ID)):
+        dream = build_registered_wengine_editor_view(
+            "wengine:14145",
+            owner,
+            (CharacterId(owner),),
+            condition_context={
+                f"condition:wengine:14145:owner:{owner.split(':')[1]}:veil-triggered-buff-active": True,
+            },
+        )
+        assert [item.eligibility for item in dream.rule_items] == ["eligible"]
+        assert [item.availability for item in dream.rule_items] == ["available"]
+
+    astra_dream = build_registered_wengine_editor_view(
+        "wengine:14145",
+        "character:1311",
+        (CharacterId("character:1311"),),
+    )
+    assert [item.eligibility for item in astra_dream.rule_items] == ["ineligible"]
+
+    # Verify Sunna equipped with Dream Forge (14145) grants both +25% team damage
+    # and +15% team combat HP to teammates.
+    base = make_request([1641, 1491], "anomaly", weapon=False)
+    base["character_builds"][str(SUNNA_ID)]["wengine_id"] = "wengine:14145"
+    base["condition_values"][
+        "condition:wengine:14145:owner:1491:veil-triggered-buff-active"
+    ] = False
+    active = make_request([1641, 1491], "anomaly", weapon=False)
+    active["character_builds"][str(SUNNA_ID)]["wengine_id"] = "wengine:14145"
+    active["condition_values"][
+        "condition:wengine:14145:owner:1491:veil-triggered-buff-active"
+    ] = True
+    active["enabled_rule_item_ids"].append(
+        "rule:wengine:14145:owner:1491:team-damage-buff"
+    )
+    res_off = calculate_payload(base)
+    res_on = calculate_payload(active)
+    assert res_on["totals"]["expected"]["value"] == pytest.approx(
+        res_off["totals"]["expected"]["value"] * 1.25
+    )
+    hp_traces = [
+        item
+        for item in res_on.get("panel_traces", [])
+        if item["effect_id"] == "effect:wengine:14145:owner:1491:team-hp-percent-buff"
+    ]
+    assert {item["recipient_character_id"] for item in hp_traces} == {
+        "character:1641",
+        str(SUNNA_ID),
+    }
+
+
+def test_cat_gaze_does_not_receive_ye_shunguang_veil_vulnerability() -> None:
+    ye = "character:1431"
+    sunna = str(SUNNA_ID)
+
+    def _run(is_stunned: bool) -> dict[str, object]:
+        payload = _calculation_payload(
+            primary=ye,
+            support_ids=(sunna,),
+            entry_id="move-entry:ye:1431:basic-fast-1",
+            conditions={
+                str(CAT_GAZE_ON_TARGET_ACTIVE): True,
+            },
+            attacks={ye: 2000.0, sunna: 1200.0},
+            configs={
+                ye: {
+                    "core_level": 7,
+                    "cinema_level": 0,
+                    "mingxin_active": True,
+                    "entry_move_uses_linren": True,
+                },
+                sunna: {
+                    "core_level": 7,
+                    "cinema_level": 0,
+                },
+            },
+        )
+        payload["enemy"]["is_stunned"] = is_stunned
+        payload["enemy"]["stun_vulnerability_bonus"] = 1.5
+        payload["enabled_rule_item_ids"] = [
+            "rule:ye:1431:hedao",
+            "rule:ye:1431:veil",
+            "rule:character:1491:core:cat-gaze:triggerer:character_1431",
+        ]
+        return calculate_payload(payload)
+
+    for is_stunned, expected_cat_stun in ((False, 0.0), (True, 1.5)):
+        result = _run(is_stunned)
+        main_event = next(
+            item
+            for item in result["events"]
+            if item["semantic_id"] == "damage:ye:1431:basic-fast-1:main"
+        )
+        cat_event = next(
+            item
+            for item in result["events"]
+            if item["semantic_id"].startswith(
+                "event:character:1491:core:cat-gaze:character_1431:source:"
+            )
+        )
+        main_nodes = {
+            row["node"]: row["value"]
+            for row in main_event["modes"]["expected"]["calculation_breakdown"]
+        }
+        cat_nodes = {
+            row["node"]: row["value"]
+            for row in cat_event["modes"]["expected"]["calculation_breakdown"]
+        }
+        assert main_nodes["vulnerability.veil-cap"] == pytest.approx(1.1)
+        assert main_nodes["vulnerability.effective-bonus"] == pytest.approx(1.1)
+        assert "vulnerability.veil-cap" not in cat_nodes
+        assert cat_nodes["vulnerability.effective-stun"] == pytest.approx(
+            expected_cat_stun
+        )
+        assert cat_nodes["vulnerability.effective-bonus"] == pytest.approx(
+            expected_cat_stun
+        )

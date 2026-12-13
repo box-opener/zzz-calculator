@@ -48,7 +48,7 @@ from ..output import (
     CritDisplayMode,
     MoveCalculationOutput,
 )
-from ..scenario import CalculationScenario, ConditionResolution, ScenarioCondition
+from ..scenario import CalculationScenario, ConditionResolution, ScenarioCondition, WIND_WEATHERED
 from ..rules import CalculationRuleItem, RuleEligibility
 from ..moves import DerivedDamageEventTemplateRef
 
@@ -93,6 +93,7 @@ class MoveCalculationRequest:
     discharge_anomaly_source_choice: AnomalySourceChoice | None = None
     additional_damage_event_templates: tuple[DamageEventTemplate, ...] = ()
     additional_derived_damage_events: tuple[DerivedDamageEventTemplateRef, ...] = ()
+    turbulence_remaining_seconds: float | None = None
 
     def __post_init__(self) -> None:
         # Scenario shape/static validation applies to every definition in the
@@ -121,6 +122,13 @@ class MoveCalculationRequest:
             for definition in definitions
             for condition in definition.scenario_conditions
         )
+        # Only the identical shared enemy declaration can occur in multiple
+        # definitions. Equipment and owner-specific conditions remain unique.
+        if WIND_WEATHERED in definition_conditions:
+            definition_conditions = (
+                *(c for c in definition_conditions if c != WIND_WEATHERED),
+                WIND_WEATHERED,
+            )
         all_conditions = (*definition_conditions, *self.additional_scenario_conditions)
         condition_ids = tuple(item.condition_id for item in all_conditions)
         if len(set(condition_ids)) != len(condition_ids):
@@ -505,11 +513,21 @@ class DamageEventExecutionTrace:
 
 
 @dataclass(frozen=True, slots=True)
+class TurbulenceCandidate:
+    trigger_id: CharacterId
+    semantic_id: DamageEventSemanticId
+    value: float | None
+    multiplier: float | None
+    selected: bool
+
+
+@dataclass(frozen=True, slots=True)
 class MoveCalculationExecution:
     output: MoveCalculationOutput
     resolved_character_snapshots: tuple[CharacterSnapshot, ...]
     event_traces: tuple[DamageEventExecutionTrace, ...]
     panel_traces: tuple[PanelModifierExecutionTrace, ...] = ()
+    turbulence_candidates: tuple[TurbulenceCandidate, ...] = ()
 
     def __post_init__(self) -> None:
         output_ids = tuple(item.semantic_id for item in self.output.events)
