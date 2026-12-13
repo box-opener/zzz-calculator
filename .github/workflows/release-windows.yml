@@ -1,0 +1,159 @@
+name: Build Windows Portable Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "scripts/build_windows_portable.py"
+      - "scripts/portable_launcher.py"
+      - ".github/workflows/release-windows.yml"
+      - "pyproject.toml"
+      - "web/api.py"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional GitHub Release tag to attach the built ZIP to (e.g. v3.0)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-portable:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Resolve release label
+        id: meta
+        run: |
+          $tag = ""
+          if ("${{ github.event_name }}" -eq "push" -and "${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.release_tag }}" -ne "") {
+            $tag = "${{ inputs.release_tag }}"
+          }
+          $label = if ($tag) { $tag } else { "preview-$($env:GITHUB_SHA.Substring(0, 7))" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "label=$label" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release label: $label (upload tag: '$tag')"
+
+      - name: Build Windows portable ZIP
+        run: |
+          python scripts/build_windows_portable.py --tag "${{ steps.meta.outputs.label }}"
+
+      - name: Smoke-test portable ZIP in isolated Windows environment
+        run: |
+          $zip = Get-Item "dist\zzz-calculator-*-win-x64.zip" | Select-Object -First 1
+          if (-not $zip) { throw "Portable ZIP not found in dist/" }
+
+          # Extract into a directory containing both Chinese characters and spaces.
+          $testRoot = Join-Path $env:RUNNER_TEMP "绝区零 测试目录"
+          if (Test-Path -LiteralPath $testRoot) { Remove-Item -LiteralPath $testRoot -Recurse -Force }
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $testRoot -Force
+          $bundleDir = Get-ChildItem -LiteralPath $testRoot -Directory | Select-Object -First 1
+          if (-not $bundleDir) { throw "Expected single top-level bundle folder inside ZIP" }
+          $pyExe = Join-Path $bundleDir.FullName "runtime\python.exe"
+          $launcher = Join-Path $bundleDir.FullName "launcher.py"
+
+          $savedPath = $env:PATH
+          $savedPythonPath = $env:PYTHONPATH
+          $savedPythonHome = $env:PYTHONHOME
+          $server = $null
+          try {
+            # Strip Python/Node from PATH and poison PYTHONPATH/PYTHONHOME to prove true isolation.
+            $env:PATH = "C:\Windows\System32;C:\Windows"
+            $env:PYTHONPATH = "C:\nonexistent-pythonpath"
+            $env:PYTHONHOME = "C:\nonexistent-pythonhome"
+
+            & $pyExe -X utf8 -c "import fastapi, uvicorn, genshin, qrcode, certifi, ssl; from web.api import app; print('IMPORT_OK', app.version)"
+            if ($LASTEXITCODE -ne 0) { throw "Embedded runtime import verification failed" }
+
+            $stdoutLog = Join-Path $testRoot "stdout.log"
+            $stderrLog = Join-Path $testRoot "stderr.log"
+            $server = Start-Process -FilePath $pyExe -WorkingDirectory $bundleDir.FullName `
+              -ArgumentList @("-X", "utf8", $launcher, "--port", "18080", "--no-browser") `
+              -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
+
+            $baseUrl = "http://127.0.0.1:18080"
+            $ready = $false
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            while ([DateTime]::UtcNow -lt $deadline) {
+              $server.Refresh()
+              if ($server.HasExited) {
+                $errText = if (Test-Path -LiteralPath $stderrLog) { Get-Content -LiteralPath $stderrLog -Raw } else { "" }
+                throw "Portable server exited prematurely (code $($server.ExitCode)): $errText"
+              }
+              try {
+                $health = Invoke-RestMethod -Uri "$baseUrl/api/health" -TimeoutSec 2
+                if ($health.status -eq "ok" -and $health.schema_version -eq "presentation-v1") {
+                  $ready = $true
+                  break
+                }
+              } catch { }
+              Start-Sleep -Milliseconds 300
+            }
+            if (-not $ready) { throw "Portable server health check timed out" }
+
+            $html = (Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/" -TimeoutSec 5).Content
+            if ($html -notmatch '<div id="root"') { throw "Frontend index.html did not render root container" }
+
+            $chars = @(Invoke-RestMethod -Uri "$baseUrl/api/v1/characters" -TimeoutSec 5)
+            if ($chars.Count -lt 65) { throw "Expected >= 65 characters, got $($chars.Count)" }
+
+            $boss = Invoke-RestMethod -Uri "$baseUrl/api/v1/endgame/seasons?mode=boss" -TimeoutSec 5
+            if ($boss.source_version -ne "3.4") { throw "Expected endgame version 3.4, got $($boss.source_version)" }
+
+            Write-Host "Isolated smoke test passed: $($chars.Count) characters, endgame $($boss.source_version)"
+          } finally {
+            if ($server -and -not $server.HasExited) {
+              Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            }
+            $env:PATH = $savedPath
+            $env:PYTHONPATH = $savedPythonPath
+            $env:PYTHONHOME = $savedPythonHome
+          }
+
+      - name: Upload portable build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zzz-calculator-${{ steps.meta.outputs.label }}-win-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          retention-days: 14
+
+      - name: Attach portable ZIP to GitHub Release
+        if: steps.meta.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $files = Get-Item "dist\*.zip", "dist\*.sha256" | ForEach-Object { $_.FullName }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "$tag 更新" --generate-notes
+          }
