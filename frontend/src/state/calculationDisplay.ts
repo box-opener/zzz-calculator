@@ -206,7 +206,7 @@ export function cleanRuleText(text: string): string {
 }
 
 const TRACE_NAMES: Record<string, string> = {
-  "white-value": "白值", "out-of-combat-percent": "局外百分比", "out-of-combat-flat": "局外固定值",
+  "base-value":"基础值", "white-value": "白值", "out-of-combat-percent": "局外百分比", "out-of-combat-flat": "局外固定值",
   "direct-ratio": "直接比例加成", "manual-panel": "手填面板",
   "level-coefficient": "等级系数", "anomaly-proficiency": "异常精通", "element-bonus": "属性增伤",
   "normal-bonus": "普通增伤", mutation: "异化系数", "mutation-additive": "异化系数加成",

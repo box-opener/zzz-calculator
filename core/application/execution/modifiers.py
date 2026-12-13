@@ -13,6 +13,7 @@ from core.types import (
     CalculationNode,
     CharacterId,
     CharacterSnapshot,
+    DamageEvent,
     DirectDamageEvent,
     SharpenedDamageEvent,
     PenetrationDamageEvent,
@@ -1873,28 +1874,42 @@ def _event_stat_modifier(
     stack_count: int,
     diagnostics: list[CalculationDiagnostic],
 ) -> EventStatModifier | None:
-    if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
-        event.crit_rule, StandardCritRule
-    ):
-        diagnostics.append(
-            _diagnostic(
-                str(effect.rule.effect_id),
-                "event-stat-recipient",
-                DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                "event stat modifiers require a standard-crit damage event",
+    if effect.result.modifier_path is CalculationNode.CHARACTER_CURRENT_PENETRATION_RATE:
+        if not isinstance(event, DamageEvent):
+            diagnostics.append(
+                _diagnostic(
+                    str(effect.rule.effect_id),
+                    "event-stat-recipient",
+                    DiagnosticKind.UNSUPPORTED_CALCULATOR,
+                    "event-level penetration-rate modifiers require a damage event",
+                )
             )
-        )
-        return None
-    if effect.result.modifier_path not in {
+            return None
+        recipient = event.metadata.damage_dealer
+    elif effect.result.modifier_path in {
         CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
         CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE,
     }:
+        if not isinstance(event, (DirectDamageEvent, SharpenedDamageEvent, PenetrationDamageEvent)) or not isinstance(
+            event.crit_rule, StandardCritRule
+        ):
+            diagnostics.append(
+                _diagnostic(
+                    str(effect.rule.effect_id),
+                    "event-stat-recipient",
+                    DiagnosticKind.UNSUPPORTED_CALCULATOR,
+                    "event stat modifiers require a standard-crit damage event",
+                )
+            )
+            return None
+        recipient = event.crit_rule.stat_owner
+    else:
         diagnostics.append(
             _diagnostic(
                 str(effect.rule.effect_id),
                 "event-stat-node",
                 DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                "Stage-018 only supports event-level current crit-rate and crit-damage modifiers",
+                "only event-level current crit-rate, crit-damage, and penetration-rate modifiers are supported",
             )
         )
         return None
@@ -1904,7 +1919,7 @@ def _event_stat_modifier(
                 str(effect.rule.effect_id),
                 "event-stat-operation",
                 DiagnosticKind.AMBIGUOUS_SEMANTICS,
-                "event-level crit-rate and crit-damage modifiers support ADD only",
+                "event-level stat modifiers support ADD only",
             )
         )
         return None
@@ -1921,7 +1936,7 @@ def _event_stat_modifier(
         return None
     return EventStatModifier(
         effect_id=effect.rule.effect_id,
-        recipient=event.crit_rule.stat_owner,
+        recipient=recipient,
         modifier_path=effect.result.modifier_path,
         operation=effect.result.operation,
         value=Resolved(value.value * stack_count),

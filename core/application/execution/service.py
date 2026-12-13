@@ -2899,6 +2899,13 @@ def _display_snapshots(
     return tuple(updated)
 
 
+_EVENT_STAT_FIELDS = {
+    CalculationNode.CHARACTER_CURRENT_CRIT_RATE: "crit_rate",
+    CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE: "crit_damage",
+    CalculationNode.CHARACTER_CURRENT_PENETRATION_RATE: "penetration_rate",
+}
+
+
 def _apply_event_stat_modifiers(
     snapshots: tuple[CharacterSnapshot, ...],
     modifiers: tuple[EventStatModifier, ...],
@@ -2921,16 +2928,14 @@ def _apply_event_stat_modifiers(
                 )
             )
             continue
-        if modifier.modifier_path not in {
-            CalculationNode.CHARACTER_CURRENT_CRIT_RATE,
-            CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE,
-        }:
+        field_name = _EVENT_STAT_FIELDS.get(modifier.modifier_path)
+        if field_name is None:
             diagnostics.append(
                 _diagnostic(
                     str(modifier.effect_id),
                     "event-stat-node",
                     DiagnosticKind.UNSUPPORTED_CALCULATOR,
-                    "Stage-018 only applies event-level current crit-rate and crit-damage modifiers",
+                    "only event-level current crit-rate, crit-damage, and penetration-rate modifiers are applied",
                 )
             )
             continue
@@ -2940,15 +2945,11 @@ def _apply_event_stat_modifiers(
                     str(modifier.effect_id),
                     "event-stat-operation",
                     DiagnosticKind.AMBIGUOUS_SEMANTICS,
-                    "event-level current crit-rate and crit-damage modifiers support ADD only",
+                    "event-level stat modifiers support ADD only",
                 )
             )
             continue
-        current = (
-            target.settlement_stats.crit_rate
-            if modifier.modifier_path is CalculationNode.CHARACTER_CURRENT_CRIT_RATE
-            else target.settlement_stats.crit_damage
-        )
+        current = getattr(target.settlement_stats, field_name)
         if not isinstance(current, Resolved) or not isinstance(
             modifier.value, Resolved
         ):
@@ -2957,7 +2958,7 @@ def _apply_event_stat_modifiers(
                     str(modifier.effect_id),
                     "event-stat-value",
                     DiagnosticKind.MISSING_DATA,
-                    "event-level crit-rate or crit-damage modifier value is unresolved",
+                    "event-level stat modifier value is unresolved",
                 )
             )
             continue
@@ -2965,12 +2966,7 @@ def _apply_event_stat_modifiers(
             target,
             settlement_stats=replace(
                 target.settlement_stats,
-                **(
-                    {"crit_rate": Resolved(current.value + modifier.value.value)}
-                    if modifier.modifier_path
-                    is CalculationNode.CHARACTER_CURRENT_CRIT_RATE
-                    else {"crit_damage": Resolved(current.value + modifier.value.value)}
-                ),
+                **{field_name: Resolved(current.value + modifier.value.value)},
             ),
         )
     return tuple(index[item.character_id] for item in snapshots)

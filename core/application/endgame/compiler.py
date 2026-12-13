@@ -11,41 +11,58 @@ from core.application.rules import CalculationRuleItem, RuleEligibility
 from core.application.scenario import ConditionResolution, ScenarioCondition
 from core.types import (AnyFilter, CalculationNode as N, CharacterId, DamageTag, DamageTagFilter,
     DamageType, DamageTypeFilter, DamageSubtype, DamageSubtypeFilter, EffectId, EffectRule,
-    EffectOperation, EffectSourceType, EffectTarget, Element, EnemyStateFilter, NotFilter,
+    EffectOperation, EffectSourceType, EffectTarget, Element, EnemyStateFilter, MoveIdFilter, NotFilter,
     ModifierEffect, ModifierResult, Resolved, RuleSource, RuleSourceId, SnapshotRule, StateId,
     Unresolved, UnresolvedEffect, UnresolvedReason)
 from .reviewed import REVIEWED, Clause
 
+RECEIVED_KINDS = frozenset({
+    'received',
+    'received-anom',
+    'received-sharp',
+    'received-discharge',
+    'received-turbulence',
+})
+ENEMY_KINDS = frozenset({
+    'def-reduction',
+    'enemy-def-increase',
+    'res-reduction',
+    'stun',
+}) | RECEIVED_KINDS
 NODES = {
-    'sharp': N.SHARP_DAMAGE_BONUS, 'received-sharp': N.ENEMY_NORMAL_VULNERABILITY,
+    'sharp': N.SHARP_DAMAGE_BONUS, 'sharp-cd': N.SHARP_CRIT_DAMAGE,
+    'received-sharp': N.ENEMY_DAMAGE_REDUCTION,
     'bonus': N.DAMAGE_NORMAL_BONUS, 'atk': N.CHARACTER_COMBAT_ATTACK_PERCENT_BONUS,
     'hp': N.CHARACTER_COMBAT_HP_PERCENT_BONUS, 'def': N.CHARACTER_COMBAT_DEFENSE_PERCENT_BONUS,
     'impact': N.CHARACTER_COMBAT_IMPACT_PERCENT_BONUS, 'ap': N.CHARACTER_COMBAT_ANOMALY_PROFICIENCY_FLAT_BONUS,
-    'cd': N.CHARACTER_CURRENT_CRIT_DAMAGE, 'cr': N.CHARACTER_CURRENT_CRIT_RATE,
+    'cd': N.CHARACTER_CURRENT_CRIT_DAMAGE, 'hit-cd': N.CHARACTER_CURRENT_CRIT_DAMAGE,
+    'cr': N.CHARACTER_CURRENT_CRIT_RATE,
     'pen-rate': N.CHARACTER_CURRENT_PENETRATION_RATE, 'sheer': N.PENETRATION_DAMAGE_BONUS,
     'discharge': N.DISCHARGE_DAMAGE_BONUS, 'turbulence': N.TURBULENCE_DAMAGE_BONUS,
     'disorder': N.DISORDER_TRIGGER_DAMAGE_BONUS, 'def-reduction': N.ENEMY_DEFENSE_REDUCTION,
     'res-reduction': N.ENEMY_RESISTANCE_REDUCTION, 'ignore-def': N.DAMAGE_DEFENSE_IGNORE,
     'ignore-res': N.DAMAGE_RESISTANCE_IGNORE, 'anom-ignore-res': N.DAMAGE_RESISTANCE_IGNORE,
     'discharge-ignore-res': N.DAMAGE_RESISTANCE_IGNORE, 'stun': N.ENEMY_STUN_VULNERABILITY,
-    'received-anom': N.ENEMY_NORMAL_VULNERABILITY, 'received-discharge': N.ENEMY_NORMAL_VULNERABILITY,
-    'received': N.ENEMY_NORMAL_VULNERABILITY,
+    'received-anom': N.ENEMY_DAMAGE_REDUCTION, 'received-discharge': N.ENEMY_DAMAGE_REDUCTION,
+    'received': N.ENEMY_DAMAGE_REDUCTION,
     'enemy-def-increase': N.ENEMY_DEFENSE_INCREASE,
-    'received-turbulence': N.ENEMY_NORMAL_VULNERABILITY,
+    'received-turbulence': N.ENEMY_DAMAGE_REDUCTION,
     'anom-ignore-def': N.DAMAGE_DEFENSE_IGNORE,
 }
 PANEL_KINDS = {'atk', 'hp', 'def', 'impact', 'ap', 'cd', 'cr', 'pen-rate'}
 TAGS = {'basic': DamageTag.BASIC_ATTACK, 'dash': DamageTag.DASH_ATTACK,
     'special': DamageTag.SPECIAL_ATTACK, 'ex': DamageTag.EX_SPECIAL_ATTACK,
     'chain': DamageTag.CHAIN_ATTACK, 'ultimate': DamageTag.ULTIMATE,
-    'follow-up': DamageTag.FOLLOW_UP_ATTACK, 'counter': DamageTag.DODGE_COUNTER, 'assist': DamageTag.ASSIST}
+    'follow-up': DamageTag.FOLLOW_UP_ATTACK, 'counter': DamageTag.DODGE_COUNTER,
+    'assist': DamageTag.ASSIST, 'assist-follow-up': DamageTag.ASSIST_FOLLOW_UP}
 LABELS = {'bonus':'伤害加成','atk':'攻击力','hp':'生命值','def':'防御力','impact':'冲击力','ap':'异常精通',
-    'cd':'暴击伤害','cr':'暴击率','pen-rate':'穿透率','sheer':'贯穿伤害','discharge':'异放伤害',
+    'cd':'暴击伤害','hit-cd':'暴击伤害','cr':'暴击率','pen-rate':'穿透率','sheer':'贯穿伤害','discharge':'异放伤害',
     'turbulence':'乱流伤害','disorder':'紊乱伤害','def-reduction':'防御降低','res-reduction':'抗性降低',
     'ignore-def':'无视防御','ignore-res':'无视抗性','anom-ignore-res':'异常无视抗性',
     'anom-ignore-def':'异常无视防御','discharge-ignore-res':'异放无视抗性','stun':'失衡易伤',
     'received-anom':'受到的异常伤害','received-discharge':'受到的异放伤害','received-turbulence':'受到的乱流伤害',
-    'received':'受到的伤害','enemy-def-increase':'敌人防御提高','anom':'异常伤害','sharp':'锐化增伤','received-sharp':'锐化易伤','unknown-sharp-crit':'受到锐暴伤害',
+    'received':'受到的伤害','enemy-def-increase':'敌人防御提高','anom':'异常伤害','sharp':'锐化增伤',
+    'sharp-cd':'锐暴伤害','received-sharp':'受到的锐化伤害','unknown-sharp-crit':'受到锐暴伤害',
     'unknown':'未决条款','unknown-anom':'异常未决条款','unknown-crit':'暴击未决条款'}
 
 
@@ -100,37 +117,59 @@ def compile_endgame(context: dict, buffs: list[dict], definitions: tuple, states
                 if clause.elements:
                     filters.append(AnyFilter(tuple(element_scope_filter(Element(e)) for e in clause.elements)))
                 if clause.tags:
-                    filters.append(AnyFilter(tuple(DamageTagFilter(TAGS[t]) for t in clause.tags)))
+                    tag_filters = []
+                    for t in clause.tags:
+                        tag_filters.append(DamageTagFilter(TAGS[t]))
+                        if t == 'assist-follow-up':
+                            for d in definitions:
+                                for entry in d.move_entries:
+                                    if entry.move_id is not None and entry.display_name.startswith('支援突击'):
+                                        tag_filters.append(MoveIdFilter(entry.move_id))
+                    filters.append(AnyFilter(tuple(tag_filters)))
+                    if 'special' in clause.tags and 'ex' not in clause.tags:
+                        filters.append(NotFilter(DamageTagFilter(DamageTag.EX_SPECIAL_ATTACK)))
                 if clause.roles and not recipient:
                     from core.types import DamageDealerFilter
                     filters.append(AnyFilter(tuple(DamageDealerFilter(d.character_id) for d in candidates)))
                 if clause.enemy_state:
                     f = EnemyStateFilter(StateId('state:enemy:stunned'))
                     filters.append(NotFilter(f) if clause.enemy_state == 'not-stunned' else f)
-                if clause.kind in {'sheer', 'unknown-crit'}:
-                    filters.append(AnyFilter(tuple(DamageTypeFilter(t) for t in ((DamageType.DIRECT, DamageType.PENETRATION) if clause.kind == 'unknown-crit' else (DamageType.PENETRATION,)))))
+                if clause.kind == 'sheer':
+                    filters.append(DamageTypeFilter(DamageType.PENETRATION))
+                if (
+                    clause.kind in {'hit-cd', 'unknown-crit'}
+                    or (clause.kind == 'cd' and (clause.elements or clause.tags or clause.enemy_state))
+                ):
+                    filters.append(AnyFilter((DamageTypeFilter(DamageType.DIRECT), DamageTypeFilter(DamageType.PENETRATION))))
+                if clause.kind == 'cr' and (clause.elements or clause.tags or clause.enemy_state):
+                    filters.append(AnyFilter((DamageTypeFilter(DamageType.DIRECT), DamageTypeFilter(DamageType.PENETRATION), DamageTypeFilter(DamageType.SHARPENED))))
                 if clause.kind in {'discharge', 'received-discharge', 'discharge-ignore-res'}:
                     filters.append(DamageSubtypeFilter(DamageSubtype.DISCHARGE))
-                if clause.kind == 'turbulence':
-                    filters.append(DamageSubtypeFilter(DamageSubtype.TURBULENCE))
-                if clause.kind == 'received-turbulence':
+                if clause.kind in {'turbulence', 'received-turbulence'}:
                     filters.append(DamageSubtypeFilter(DamageSubtype.TURBULENCE))
                 if clause.kind == 'unknown-anom':
                     filters.append(AnyFilter((DamageTypeFilter(DamageType.ANOMALY), DamageTypeFilter(DamageType.DISORDER))))
                 if clause.kind in {'received-anom', 'anom-ignore-res', 'anom-ignore-def'}:
                     filters.append(DamageTypeFilter(DamageType.ANOMALY))
-                if clause.kind in {'sharp', 'received-sharp', 'unknown-sharp-crit'}:
+                if clause.kind in {'sharp', 'sharp-cd', 'received-sharp', 'unknown-sharp-crit'}:
                     filters.append(DamageTypeFilter(DamageType.SHARPENED))
                 if clause.kind == 'ignore-res':
                     filters.append(GENERAL_RESISTANCE_IGNORE)
                 if clause.kind == 'disorder':
                     filters.append(DamageTypeFilter(DamageType.DISORDER))
-                target = EffectTarget.RECIPIENT if recipient else EffectTarget.ENEMY if clause.kind in {'def-reduction', 'enemy-def-increase', 'res-reduction', 'stun', 'received-anom', 'received-discharge', 'received-turbulence', 'received'} else EffectTarget.TEAM
+                target = EffectTarget.RECIPIENT if recipient else EffectTarget.ENEMY if clause.kind in ENEMY_KINDS else EffectTarget.TEAM
                 rule = EffectRule(EffectId(f'effect:{rid}'), source, target=target, owner=None,
                     recipient_character_id=recipient.character_id if recipient else None, snapshot_rule=SnapshotRule.LIVE, filters=tuple(filters))
                 value = clause.value
                 if clause.state_values:
-                    value = clause.state_values[states.get(state_key, 0)]
+                    state_value = states.get(state_key, 0)
+                    # Tier 0 leaves condition_id False (zero runtime effect); use a
+                    # non-zero probe value so rule_preview keeps the tier control visible.
+                    value = (
+                        clause.state_values[state_value]
+                        if state_value > 0
+                        else next((v for v in reversed(clause.state_values) if v), 0)
+                    )
                     count = 1
                 if clause.team_count:
                     role, min1, value1, min2, value2 = clause.team_count
@@ -149,7 +188,10 @@ def compile_endgame(context: dict, buffs: list[dict], definitions: tuple, states
                         ModifierResult(node, EffectOperation.ADD, Resolved(value)))
                         for node in (N.ANOMALY_DAMAGE_BONUS, N.LUMINANCE_ANOMALY_DAMAGE_BONUS))
                 else:
-                    effects = (ModifierEffect(rule, ModifierResult(NODES[clause.kind], EffectOperation.ADD, Resolved(value))),)
+                    # reduction_region = 1 - damage_reduction: +received increases multiplier
+                    # (negative reduction) and -received reduces multiplier (positive reduction).
+                    effect_value = -value if clause.kind in RECEIVED_KINDS else value
+                    effects = (ModifierEffect(rule, ModifierResult(NODES[clause.kind], EffectOperation.ADD, Resolved(effect_value))),)
                 rules.append(CalculationRuleItem(rid, None, source, f"{buff['title']} · {LABELS[clause.kind]}" + (f' · {recipient.source.label}' if recipient else ''),
                     buff['text'], RuleEligibility.SCENARIO_REQUIRED if condition_ids else RuleEligibility.ELIGIBLE,
                     condition_ids=condition_ids, effects=effects,

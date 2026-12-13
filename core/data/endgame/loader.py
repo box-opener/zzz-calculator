@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 
-VERSION = '3.2'
+VERSION = '3.4'
 ROOT = Path(__file__).parent / VERSION
 MODES = ('shiyu', 'boss')
 CN_TIME = timezone(timedelta(hours=8), name='Asia/Shanghai')

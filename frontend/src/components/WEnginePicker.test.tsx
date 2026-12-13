@@ -44,5 +44,8 @@ describe("WEnginePicker", () => {
     expect(otherSpecialtyMenu).toBeLessThan(secondLevel);
     expect(secondLevel).toBeLessThan(thirdLevel);
     expect(markup).toContain('aria-current="true"');
+    expect(markup).toContain('aria-label="搜索音擎"');
+    expect(markup).toContain('data-rank="S"');
+    expect(markup).toContain('class="signature">专武</span>');
   });
 });

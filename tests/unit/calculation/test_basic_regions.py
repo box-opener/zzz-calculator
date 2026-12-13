@@ -181,6 +181,15 @@ def test_crit_region_returns_expected_value_multiplier() -> None:
     assert breakdown[CalculationNode.DAMAGE_STANDARD_CRIT_REGION] == 1.5
 
 
+def test_crit_region_clamps_negative_crit_damage_at_zero() -> None:
+    result = calculate_crit_region(CritRegionInput(crit_rate=0.8, crit_damage=-0.25))
+    breakdown = _breakdown(result)
+
+    assert result.value == 1.0
+    assert breakdown[CalculationNode.CHARACTER_CURRENT_CRIT_DAMAGE] == 0.0
+    assert breakdown[CalculationNode.DAMAGE_STANDARD_CRIT_REGION] == 1.0
+
+
 def test_anomaly_crit_region_does_not_emit_ordinary_crit_nodes() -> None:
     result = calculate_anomaly_crit_region(
         AnomalyCritRegionInput(crit_rate=1.0, crit_damage=0.5)

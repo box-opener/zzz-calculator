@@ -1,6 +1,6 @@
 """Download explicit formal endgame snapshots into a review directory.
 
-python scripts/sync_nanoka_endgame.py --version 3.2
+python scripts/sync_nanoka_endgame.py --version 3.4
 Review the staged sources and clause hashes before publishing them to core/data.
 The script never rewrites reviewed-evidence.json or enables new effects.
 """
@@ -60,5 +60,5 @@ def sync(version):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', default='3.2')
+    parser.add_argument('--version', default='3.4')
     sync(parser.parse_args().version)
