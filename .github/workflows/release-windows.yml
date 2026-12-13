@@ -124,10 +124,12 @@ jobs:
             $html = (Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/" -TimeoutSec 5).Content
             if ($html -notmatch '<div id="root"') { throw "Frontend index.html did not render root container" }
 
-            $chars = @(Invoke-RestMethod -Uri "$baseUrl/api/v1/characters" -TimeoutSec 5)
+            $charsRaw = (Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/api/v1/characters" -TimeoutSec 5).Content
+            $chars = ConvertFrom-Json -InputObject $charsRaw -NoEnumerate
             if ($chars.Count -lt 65) { throw "Expected >= 65 characters, got $($chars.Count)" }
 
-            $boss = Invoke-RestMethod -Uri "$baseUrl/api/v1/endgame/seasons?mode=boss" -TimeoutSec 5
+            $bossRaw = (Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/api/v1/endgame/seasons?mode=boss" -TimeoutSec 5).Content
+            $boss = ConvertFrom-Json -InputObject $bossRaw
             if ($boss.source_version -ne "3.4") { throw "Expected endgame version 3.4, got $($boss.source_version)" }
 
             Write-Host "Isolated smoke test passed: $($chars.Count) characters, endgame $($boss.source_version)"
