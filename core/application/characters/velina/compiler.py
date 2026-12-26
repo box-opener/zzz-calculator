@@ -60,7 +60,9 @@ from ...moves import (
     MultiplierVariant,
 )
 from ...rules import CalculationRuleItem, RuleEligibility
+from ..infusion import infusion_rules
 from ...scenario import (
+    CURRENT_INFUSION,
     WIND_WEATHERED,
     ConditionResolution,
     ParameterResolution,
@@ -767,7 +769,9 @@ def compile_velina(
             ),
         )
     )
+    rules.extend(infusion_rules(VELINA_ID))
     conditions = (
+        *CURRENT_INFUSION.values(),
         _condition(
             CINEMA4_ATTACK_ACTIVE,
             "当前维琳娜的4影攻击增益生效",

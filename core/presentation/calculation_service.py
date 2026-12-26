@@ -23,6 +23,7 @@ from core.application import (
     compile_drive_discs,
     stable_set_id,
 )
+from core.application.characters.aria.reviewed import ARIA_THIRD_CHARGE_KEYS
 from core.application.characters.dialyn import DIALYN_ID
 from core.application.characters.remielle import REMIELLE_ID
 from core.application.characters.remielle.reviewed import phase_damage_defaults
@@ -1917,8 +1918,7 @@ def _presentation_request(
     raw_discharge_source = payload.get("discharge_anomaly_source")
     discharge_source_choice: AnomalySourceChoice | None = None
     aria_third_charge_entries = {
-        "move-entry:character:1501:basic-absolute-pitch-charge-3",
-        "move-entry:character:1501:basic-absolute-pitch-charge-3-cooperative",
+        f"move-entry:character:1501:{key}" for key in ARIA_THIRD_CHARGE_KEYS
     }
     aria_discharge_triggered = (
         primary_id == "character:1501"

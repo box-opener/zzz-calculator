@@ -201,7 +201,8 @@ class PolarDisorderDamageEventTemplate:
 class DischargeDamageEventTemplate:
     """Typed Discharge child tied to an explicitly selected anomaly record.
 
-    ``multiplier_from_source_event`` controls whether the child inherits a
+    Current skills use their own fixed rates. Both legacy inheritance modes
+    require explicit opt-in. ``multiplier_from_source_event`` controls whether the child inherits a
     static triggering event's multiplier.  It is independent of
     ``source_multiplier_by_element``: when that dynamic map is present, its
     values describe a pre-profile source rate and ``source_multiplier_uses_tick_profile``
@@ -216,9 +217,9 @@ class DischargeDamageEventTemplate:
     history_record_source: AnomalyRecordId | None
     crit_rule: RecordedAnomalyCritRule | NoCritRule | Unresolved
     move_id: MoveId | None
-    multiplier_from_source_event: bool = True
+    multiplier_from_source_event: bool = False
     source_multiplier_by_element: tuple[tuple[Element, float], ...] = ()
-    source_multiplier_uses_tick_profile: bool = True
+    source_multiplier_uses_tick_profile: bool = False
 
     def __post_init__(self) -> None:
         if self.ref.damage_type is not DamageType.ANOMALY:

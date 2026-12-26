@@ -48,7 +48,7 @@ from ..output import (
     CritDisplayMode,
     MoveCalculationOutput,
 )
-from ..scenario import CalculationScenario, ConditionResolution, ScenarioCondition, WIND_WEATHERED
+from ..scenario import CalculationScenario, ConditionResolution, ScenarioCondition, WIND_WEATHERED, CURRENT_INFUSION
 from ..rules import CalculationRuleItem, RuleEligibility
 from ..moves import DerivedDamageEventTemplateRef
 
@@ -124,11 +124,11 @@ class MoveCalculationRequest:
         )
         # Only the identical shared enemy declaration can occur in multiple
         # definitions. Equipment and owner-specific conditions remain unique.
-        if WIND_WEATHERED in definition_conditions:
-            definition_conditions = (
-                *(c for c in definition_conditions if c != WIND_WEATHERED),
-                WIND_WEATHERED,
-            )
+        shared = (WIND_WEATHERED, *CURRENT_INFUSION.values())
+        definition_conditions = (
+            *(c for c in definition_conditions if c not in shared),
+            *(c for c in shared if c in definition_conditions),
+        )
         all_conditions = (*definition_conditions, *self.additional_scenario_conditions)
         condition_ids = tuple(item.condition_id for item in all_conditions)
         if len(set(condition_ids)) != len(condition_ids):

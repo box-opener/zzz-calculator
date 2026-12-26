@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from enum import StrEnum
 
-from core.types import BattleEventKind, CharacterId, EffectId, MoveId
+from core.types import BattleEventKind, CharacterId, EffectId, Element, MoveId
 
 from .ids import RuleItemId, ScenarioConditionId, ScenarioParameterId
 
@@ -71,10 +71,29 @@ class ScenarioCondition:
 WIND_WEATHERED = ScenarioCondition(
     ScenarioConditionId("condition:enemy:wind-weathered"),
     "目标当前处于风化状态",
-    "风化状态统一作用于风属性增伤、浸染易伤和自动乱流。",
+    "风化状态统一作用于风属性与浸染属性独立增伤和自动乱流。",
     ConditionResolution.USER_SELECTED,
     False,
 )
+
+
+INFUSION_ATTRIBUTES = {
+    Element.FIRE: "火",
+    Element.ICE: "冰",
+    Element.ELECTRIC: "电",
+    Element.PHYSICAL: "物理",
+    Element.ETHER: "以太",
+}
+CURRENT_INFUSION = {
+    element: ScenarioCondition(
+        ScenarioConditionId(f"condition:enemy:infused-{element.value}"),
+        f"目标当前浸染属性为{label}",
+        "仅指当前风化期间的浸染属性，净化后保留的暴伤增益另计。",
+        ConditionResolution.USER_SELECTED,
+        False,
+    )
+    for element, label in INFUSION_ATTRIBUTES.items()
+}
 
 
 @dataclass(frozen=True, slots=True)

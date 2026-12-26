@@ -230,8 +230,8 @@ def test_roxy_crit_uses_owner_once_and_current_er_does_not_feed_initial():
     assert nodes(result)["character.current.crit-damage"] == pytest.approx(
         0.788 + 0.6 + 0.434 * 0.4
     )
-    assert nodes(result)["damage.special-independent-region"] == pytest.approx(1.1)
-    assert nodes(result)["vulnerability.enemy-normal"] == pytest.approx(0.08)
+    assert nodes(result)["damage.special-independent-region"] == pytest.approx(1.18)
+    assert nodes(result)["vulnerability.enemy-normal"] == 0
     white = build_registered_build_preview(
         "character:1631", wengine_id="wengine:14163"
     ).out_of_combat_stats["attack"]
@@ -634,8 +634,8 @@ def test_weathering_single_switch_and_legacy_inputs_apply_both_bonuses_once():
     for selected in ([key], ["condition:velina:enemy-wind-weathered", "condition:character:1621:winded"]):
         p["condition_values"] = dict.fromkeys(selected, True)
         values = nodes(run(p))
-        assert values["damage.special-independent-region"] == pytest.approx(1.1)
-        assert values["vulnerability.enemy-normal"] == pytest.approx(0.08)
+        assert values["damage.special-independent-region"] == pytest.approx(1.18)
+        assert values["vulnerability.enemy-normal"] == 0
     p["condition_values"][key] = False
     values = nodes(run(p))
     assert values["damage.special-independent-region"] == 1
@@ -671,3 +671,36 @@ def test_severian_entry_chain_is_not_a_heavy_hit_for_kafka():
     assert len(run(p)["events"]) == 1
     p["move_entry_id"] = "move-entry:character:1631:1631012"
     assert run(p)["events"][1]["damage_subtype"] == "arc"
+
+
+@pytest.mark.parametrize(
+    "supports, expected",
+    [([1561], 1.10), ([1631], 1.10), ([1621], 1.18), ([1621, 1561], 1.18),
+     ([1631, 1621], 1.18), ([1561, 1631], 1.10)],
+)
+def test_pyrois_current_infusion_is_independent_and_applied_once(supports, expected):
+    p = request([1551, *supports], "ultimate-military-execution")
+    weathered = "condition:enemy:wind-weathered"
+    infused = "condition:enemy:infused-ether"
+    p["condition_values"] = {weathered: True, infused: True}
+    d = nodes(run(p))
+    assert d["damage.special-independent-region"] == pytest.approx(expected)
+    assert d["vulnerability.enemy-normal"] == 0
+    p["condition_values"][weathered] = False
+    assert nodes(run(p))["damage.special-independent-region"] == 1
+
+
+def test_roxy_current_infusion_and_timed_crit_bonus_are_distinct():
+    p = request([1551, 1621], "ultimate-military-execution")
+    p["condition_values"] = {
+        "condition:enemy:wind-weathered": True,
+        "condition:character:1621:infusion-ether": True,
+        "condition:enemy:infused-fire": True,
+    }
+    previous = nodes(run(p))
+    assert previous["damage.special-independent-region"] == 1
+    del p["condition_values"]["condition:enemy:infused-fire"]
+    p["condition_values"]["condition:character:1621:current-ether"] = True
+    current = nodes(run(p))
+    assert current["damage.special-independent-region"] == pytest.approx(1.18)
+    assert current["character.current.crit-damage"] == previous["character.current.crit-damage"]

@@ -402,6 +402,7 @@ def test_burnice_p1_discharge_reads_one_selected_source_record_without_switching
     assert discharge["damage_subtype"] == "discharge"
     assert discharge["element"] == "ether:xuanmo"
     assert discharge["repeat_count"] == 1
+    assert _breakdown(discharge, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(3.0)
     assert (
         discharge["modes"]["expected"]["anomaly_effect_strength_trace"]["character_id"]
         == "character:1371"

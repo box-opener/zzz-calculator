@@ -217,6 +217,26 @@ def test_registered_additional_ability_eligibility_uses_other_anomaly_or_same_el
     assert ineligible_rule.eligibility.value == "ineligible"
 
 
+@pytest.mark.parametrize("level,base,special", [
+    (1, 2, 2.7), (2, 2.34, 3.15), (3, 2.68, 3.65), (4, 3, 4.14),
+    (5, 3.32, 4.65), (6, 3.65, 5), (7, 4, 5.4),
+])
+def test_vivian_fixed_rates_match_release_text_and_element_variants(level, base, special):
+    definition = compile_vivian(
+        VivianCompileConfig(core_level=level, cinema_level=6),
+        load_raw_record(load_character_record(VIVIAN)),
+    )
+    rules = {str(rule.rule_id): rule for rule in definition.rule_items}
+    assert "按照固定倍率" in rules[CORE_MUTATION_RULE].original_text
+    for element in ("ether", "ether:xuanmo", "electric", "fire", "wind",
+                    "physical", "physical:linren", "ice", "ice:lieshuang"):
+        rate = special if element.split(":")[0] in ("physical", "ice") else base
+        for key in ("core:anomaly-mutation", "cinema6:max-feather-mutation"):
+            rule = rules[f"rule:character:1331:{key}:{element}"]
+            coefficient = rule.effects[1].result.value.coefficient.value
+            assert coefficient == pytest.approx(rate / 1000)
+
+
 def test_core7_mutation_reads_current_ap_and_c2_is_a_separate_optional_multiplier() -> None:
     common = dict(
         core_level=7,
@@ -229,9 +249,9 @@ def test_core7_mutation_reads_current_ap_and_c2_is_a_separate_optional_multiplie
     assert c0_event["damage_type"] == DamageType.ANOMALY.value
     assert c0_event["damage_subtype"] == DamageSubtype.DISCHARGE.value
     assert c0_event["modes"]["expected"]["status"] == "calculated"
-    assert _node(c0_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(c0_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.76875)
-    assert _node(c0_event, "damage.base-value")["value"] == pytest.approx(3690.0)
+    assert _node(c0_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(c0_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(c0_event, "damage.base-value")["value"] == pytest.approx(3840.0)
     source_event = _event(c0, "event:character:1331:ether-corrosion")
     assert source_event["repeat_count"] == 20
     assert _node(source_event, "anomaly.attribute.multiplier")["value"] == pytest.approx(0.625)
@@ -247,9 +267,9 @@ def test_core7_mutation_reads_current_ap_and_c2_is_a_separate_optional_multiplie
     )
     c2_event = _event(c2, "event:character:1331:core-anomaly-mutation:ether")
     assert c2_event["modes"]["expected"]["status"] == "calculated"
-    assert _node(c2_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.599)
-    assert _node(c2_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.999375)
-    assert _node(c2_event, "damage.base-value")["value"] == pytest.approx(4797.0)
+    assert _node(c2_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.04)
+    assert _node(c2_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.04)
+    assert _node(c2_event, "damage.base-value")["value"] == pytest.approx(4992.0)
     assert _node(c2_event, "resistance.damage-ignore")["value"] == pytest.approx(0.15)
     assert _node(c2_event, "resistance.region")["value"] == pytest.approx(0.95)
     trace = c2_event["modes"]["expected"]["anomaly_effect_strength_trace"]
@@ -284,9 +304,9 @@ def test_discharge_uses_the_source_teammates_historical_record_and_vivian_curren
     assert mutation["damage_subtype"] == DamageSubtype.DISCHARGE.value
     assert mutation["repeat_count"] == 1
     assert mutation["modes"]["expected"]["anomaly_effect_strength_trace"]["character_id"] == YIXUAN
-    assert _node(mutation, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(mutation, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.76875)
-    assert _node(mutation, "damage.base-value")["value"] == pytest.approx(1845.0)
+    assert _node(mutation, "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(mutation, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(mutation, "damage.base-value")["value"] == pytest.approx(1920.0)
     assert result["totals"]["expected"]["complete"] is True
 
 
@@ -333,8 +353,8 @@ def test_vivian_discharge_shows_separate_current_panel_sources_without_joining_m
         item for item in result["resolved_character_snapshots"] if item["character_id"] == VIVIAN
     )
     assert vivian_panel["stats"]["attack"] == pytest.approx(1120.0)
-    assert _node(yixuan["events"][0], "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(vivian["events"][0], "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
+    assert _node(yixuan["events"][0], "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(vivian["events"][0], "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
     assert result["totals"]["expected"]["value"] == pytest.approx(
         sum(item["modes"]["expected"]["known_value"] for item in result["events"])
     )
@@ -412,6 +432,7 @@ def test_vivian_panel_sources_cover_active_roles_without_anomaly_entries_and_rep
         for item in result["panel_source_results"]
     }
     ye_source = sources[(ye, "physical")]
+    assert _node(ye_source["events"][0], "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.08)
     astra_source = sources[(astra, "ether")]
     vivian_source = sources[(VIVIAN, "ether")]
     assert ye_source["events"][0]["modes"]["expected"]["anomaly_effect_strength_trace"]["anomaly_proficiency"] == pytest.approx(120)
@@ -473,7 +494,7 @@ def test_vivian_panel_sources_cover_active_roles_without_anomaly_entries_and_rep
     )
 
 
-def test_vivian_periodic_discharge_sources_use_per_tick_multiplier() -> None:
+def test_vivian_periodic_discharge_sources_ignore_per_tick_multiplier() -> None:
     soldier11 = "character:1041"
     anby = "character:1011"
 
@@ -538,12 +559,7 @@ def test_vivian_periodic_discharge_sources_use_per_tick_multiplier() -> None:
         (item["source_character_id"], item["element"]): item
         for item in result["panel_source_results"]
     }
-    expected_tick_multipliers = {
-        (VIVIAN, "ether"): 0.625,
-        (soldier11, "fire"): 0.5,
-        (anby, "electric"): 1.25,
-    }
-    for key, expected_tick_multiplier in expected_tick_multipliers.items():
+    for key in ((VIVIAN, "ether"), (soldier11, "fire"), (anby, "electric")):
         group = source_groups[key]
         assert group["totals"]["expected"]["complete"] is True
         discharge = group["events"][0]
@@ -552,9 +568,7 @@ def test_vivian_periodic_discharge_sources_use_per_tick_multiplier() -> None:
             for item in discharge["modes"]["expected"]["calculation_breakdown"]
         }
         assert discharge["repeat_count"] == 1
-        assert breakdown["anomaly.discharge.total-multiplier"] / breakdown[
-            "discharge.proficiency-multiplier"
-        ] == pytest.approx(expected_tick_multiplier)
+        assert breakdown["anomaly.discharge.total-multiplier"] == pytest.approx(0.4)
 
 
 def test_vivian_screenshot_calculation_shows_periodic_total_tick_and_discharge_formula() -> None:
@@ -605,10 +619,10 @@ def test_vivian_screenshot_calculation_shows_periodic_total_tick_and_discharge_f
     assert source["modes"]["expected"]["value"] == pytest.approx(3141.037068443367)
     assert source["modes"]["expected"]["known_value"] == pytest.approx(62820.74136886733)
     assert discharge["repeat_count"] == 1
-    assert discharge["modes"]["expected"]["known_value"] == pytest.approx(6336.099974463959)
-    assert _node(discharge, "anomaly.discharge.original-anomaly-multiplier")["value"] == pytest.approx(0.625)
-    assert _node(discharge, "discharge.proficiency-multiplier")["value"] == pytest.approx(2.0172)
-    assert _node(discharge, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.26075)
+    assert discharge["modes"]["expected"]["known_value"] == pytest.approx(6593.665014076318)
+    assert _node(discharge, "anomaly.discharge.original-anomaly-multiplier")["value"] == pytest.approx(1.0)
+    assert _node(discharge, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.312)
+    assert _node(discharge, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.312)
     assert result["totals"]["expected"]["complete"] is True
 
     notes = {item["diagnostic_id"]: item for item in result["diagnostics"]}
@@ -712,12 +726,12 @@ def test_vivian_current_ap_changes_only_the_mutation_ratio_not_teammate_history(
     assert source_trace200["attack"] == source_trace300["attack"] == pytest.approx(777.0)
     assert source_trace200["anomaly_proficiency"] == source_trace300["anomaly_proficiency"] == pytest.approx(100.0)
     assert source_trace200["final_strength"] == source_trace300["final_strength"] == pytest.approx(1864.8)
-    assert _node(mutation200, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(mutation300, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.845)
-    assert _node(mutation200, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.76875)
-    assert _node(mutation300, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.153125)
-    assert _node(mutation200, "damage.base-value")["value"] == pytest.approx(1433.565)
-    assert _node(mutation300, "damage.base-value")["value"] == pytest.approx(2150.3475)
+    assert _node(mutation200, "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(mutation300, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.2)
+    assert _node(mutation200, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(mutation300, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(1.2)
+    assert _node(mutation200, "damage.base-value")["value"] == pytest.approx(1491.84)
+    assert _node(mutation300, "damage.base-value")["value"] == pytest.approx(2237.76)
     assert source200["modes"]["expected"]["known_value"] == source300["modes"]["expected"]["known_value"]
 
 
@@ -861,12 +875,12 @@ def test_c4_attack_buff_is_separate_from_prophecy_and_c6_feather_count_scales_li
     five_event = _event(five_feathers, "event:character:1331:cinema6-max-feather-mutation:ether")
     assert one_event["repeat_count"] == 1
     assert five_event["repeat_count"] == 5
-    assert _node(one_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(five_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(1.23)
-    assert _node(one_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.76875)
-    assert _node(five_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.76875)
-    assert _node(one_event, "damage.base-value")["value"] == pytest.approx(3690.0)
-    assert _node(five_event, "damage.base-value")["value"] == pytest.approx(3690.0)
+    assert _node(one_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(five_event, "discharge.proficiency-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(one_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(five_event, "anomaly.discharge.total-multiplier")["value"] == pytest.approx(0.8)
+    assert _node(one_event, "damage.base-value")["value"] == pytest.approx(3840.0)
+    assert _node(five_event, "damage.base-value")["value"] == pytest.approx(3840.0)
     assert five_event["modes"]["expected"]["value"] == pytest.approx(
         one_event["modes"]["expected"]["value"]
     )

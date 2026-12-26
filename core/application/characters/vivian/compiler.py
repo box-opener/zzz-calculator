@@ -74,6 +74,7 @@ from ..nanoka_compiler import (
     compile_direct_moves,
     source_for,
 )
+from ..discharge import reviewed_discharge_text, vivian_rates
 from ..nanoka_source import NanokaRawRecord, load_nanoka_raw_record
 from ..templates import (
     AttributeAnomalyDamageEventTemplate,
@@ -175,17 +176,6 @@ def _diagnostic(key: str, text: str, *, blocking: bool, candidates=()):
     )
 
 
-def _source_rate_values(text: str) -> tuple[float, ...]:
-    plain = re.sub(r"<[^>]+>", "", text)
-    match = re.search(
-        r"每10点异常精通\s*([\d.]+)%/([\d.]+)%/([\d.]+)%/([\d.]+)%/([\d.]+)%/([\d.]+)%",
-        plain,
-    )
-    if match is None:
-        raise ValueError("Vivian Core must contain all six anomaly-mutation rates")
-    return tuple(float(match.group(index)) for index in range(1, 7))
-
-
 def _mutation_ref(element: Element, *, cinema6: bool) -> tuple[DischargeDamageEventTemplate, DerivedDamageEventTemplateRef, EffectId]:
     suffix = element.value.replace(":", "-")
     key = "cinema6-max-feather-mutation" if cinema6 else "core-anomaly-mutation"
@@ -210,17 +200,12 @@ def _mutation_ref(element: Element, *, cinema6: bool) -> tuple[DischargeDamageEv
         history_record_source=None,
         crit_rule=NoCritRule(),
         move_id=None,
+        multiplier_from_source_event=False,
+        source_multiplier_uses_tick_profile=False,
     )
     derived = DerivedDamageEventTemplateRef(
         template=ref,
-        multiplier=Unresolved(
-            reason=UnresolvedReason.MISSING_DATA,
-            notes=(
-                "Anomaly Mutation inherits one original anomaly tick multiplier "
-                "from its typed Attribute Anomaly source event; the source event's "
-                "repeat count is not multiplied into each Discharge hit."
-            ),
-        ),
+        multiplier=FixedMultiplier(Resolved(1.0)),
         repeat_count_parameter_id=C6_FEATHER_COUNT if cinema6 else None,
         skip_when_repeat_count_zero=cinema6,
     )
@@ -235,6 +220,7 @@ def compile_vivian(
         raise ValueError("Vivian compiler requires character:1331 raw data")
     if raw_record.element != "以太":
         raise ValueError("Vivian raw record must identify 以太 as her base element")
+    raw_record = reviewed_discharge_text(raw_record)
 
     direct_entries, direct_templates, compile_diagnostics = compile_direct_moves(
         character_id=VIVIAN_ID,
@@ -271,9 +257,8 @@ def compile_vivian(
         move_id=ETHER_ANOMALY_MOVE_ID,
         display_name="属性异常：侵蚀（10秒满异常）",
         original_text=(
-            "按规范满10秒侵蚀记录结算：单跳62.5%，共20跳；异放子事件读取"
-            "typed源事件的单跳倍率，不将20跳累计倍率重复作为单次异放基数，"
-            "也不用当前薇薇安面板替代原历史来源。"
+            "满10秒侵蚀记录按单跳62.5%、共20跳结算。异放读取该记录的异常效果强度，"
+            "倍率由薇薇安当前异常精通决定，不乘侵蚀单跳倍率或跳数。"
         ),
         skill_group=None,
         damage_tags=frozenset(),
@@ -458,7 +443,7 @@ def compile_vivian(
     # Core Anomaly Mutation uses the selected historical anomaly's effect
     # strength and resistance pipeline; only the AP coefficient comes from
     # Vivian's current panel.
-    rates = _source_rate_values(core.description)
+    rates = vivian_rates(config.core_level)
     for element in _MUTATION_ELEMENTS:
         template, derived, creation_id = _mutation_ref(element, cinema6=False)
         independent_refs.append(derived)
@@ -541,8 +526,7 @@ def compile_vivian(
                 effects=mutation_effects,
             )
         )
-        # C6 has its own maximum-only effect. Intermediate counts have a
-        # separate unresolved path below instead of an invented linear ratio.
+        # C6 reuses the same rate once for each selected feather.
         c6_template, c6_derived, c6_creation_id = _mutation_ref(element, cinema6=True)
         independent_refs.append(c6_derived)
         templates.append(c6_template)

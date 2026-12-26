@@ -60,6 +60,7 @@ from ..nanoka_compiler import (
     compile_direct_moves,
     source_for,
 )
+from ..discharge import PULSE, fixed_source_rates, reviewed_discharge_text
 from ..nanoka_source import load_nanoka_raw_record
 from ..templates import (
     AttributeAnomalyDamageEventTemplate,
@@ -331,6 +332,7 @@ def compile_grace(
     raw_record: NanokaRawRecord,
 ) -> CharacterCalculationDefinition:
     _validate_raw(raw_record, config)
+    raw_record = reviewed_discharge_text(raw_record)
     mapping = NanokaReviewedMapping(
         moves=tuple(
             item for item in GRACE_REVIEWED_MAPPING.moves
@@ -480,14 +482,7 @@ def compile_grace(
     # is resolved from one selected active actor's current panel record by the
     # execution layer, never by replacing the current operator.
     if config.potential_level >= 1:
-        pulse_source_text = next((item.description for item in raw_record.moves if item.name == "脉冲"), raw_record.potential_details[0].description)
-        multipliers = tuple((element, value) for element, value in (
-            (Element.ETHER, 5.60), (Element.XUANMO, 5.60),
-            (Element.ELECTRIC, 2.80), (Element.FIRE, 7.00),
-            (Element.PHYSICAL, 0.50), (Element.LINREN, 0.50),
-            (Element.ICE, 0.70), (Element.LIESHUANG, 0.70),
-            (Element.WIND, 0.28),
-        ))
+        pulse_source_text = next(item.description for item in raw_record.moves if item.name == "[脉冲]")
         discharge_rule_id = RuleItemId("rule:character:1181:potential1:pulse-discharge")
         def _discharge_template(template_id: EventTemplateId, suffix: str):
             ref = DamageEventTemplateRef(
@@ -508,7 +503,8 @@ def compile_grace(
                 crit_rule=NoCritRule(),
                 move_id=None,
                 multiplier_from_source_event=False,
-                source_multiplier_by_element=multipliers,
+                source_multiplier_by_element=fixed_source_rates(PULSE),
+                source_multiplier_uses_tick_profile=False,
             )
 
         pulse_discharge_ref, pulse_discharge_template = _discharge_template(_PULSE_DISCHARGE_ID, "pulse")

@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from ...ids import DamageEventSemanticId
-from ...scenario import WIND_WEATHERED
+from ...scenario import CURRENT_INFUSION, INFUSION_ATTRIBUTES, WIND_WEATHERED
 from core.types import (
     AnyFilter,
     CalculationNode as N,
@@ -23,6 +23,7 @@ from core.types import (
 
 
 from ...element_scope import element_scope_filter
+from ..infusion import infusion_rules
 from ..templates import TurbulenceDamageEventTemplate
 
 
@@ -38,8 +39,10 @@ def wind_state(b, wind_owners):
         b.owner,
     )
     b.conditions.append(WIND_WEATHERED)
+    b.conditions.extend(CURRENT_INFUSION.values())
     winded = WIND_WEATHERED.condition_id
     if provider == b.owner:
+        b.rules.extend(infusion_rules(b.owner))
         b.mod(
             "wind-bonus",
             "风化·风属性直伤与贯穿独立增伤",
@@ -106,14 +109,7 @@ def roxy(b, winded):
     normal = AnyFilter((direct, DamageTypeFilter(DamageType.PENETRATION)))
     # Each persistent attribute gives Wind exactly once, even after purification.
     previous = []
-    for el, label in (
-        (Element.FIRE, "火"),
-        (Element.ICE, "冰"),
-        (Element.ELECTRIC, "电"),
-        (Element.PHYSICAL, "物理"),
-        (Element.ETHER, "以太"),
-        (Element.WIND, "风"),
-    ):
+    for el, label in (*INFUSION_ATTRIBUTES.items(), (Element.WIND, "风")):
         active = b.condition(f"infusion-{el.value}", f"{label}属性浸染或净化增益仍有效")
         for recipient in (el, Element.WIND) if el != Element.WIND else (el,):
             key = f"{el.value}-{recipient.value}"
@@ -144,12 +140,12 @@ def roxy(b, winded):
         current = (
             ()
             if el == Element.WIND
-            else (b.condition(f"current-{el.value}", f"目标当前浸染属性为{label}"),)
+            else (CURRENT_INFUSION[el].condition_id,)
         )
         b.mod(
             f"winded-{el.value}",
-            f"风化目标·{label}属性直伤易伤",
-            N.ENEMY_NORMAL_VULNERABILITY,
+            f"风化目标·{label}属性直伤独立提升8%",
+            N.DAMAGE_SPECIAL_INDEPENDENT_REGION,
             0.08,
             "extra",
             team=True,

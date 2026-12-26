@@ -384,7 +384,7 @@ from core.types import (
     EquipmentOwnerCapabilities,
     SkillGroup,
 )
-from core.application.scenario import CalculationScenario, WIND_WEATHERED
+from core.application.scenario import CalculationScenario, CURRENT_INFUSION, WIND_WEATHERED
 from core.application.equipment import (
     compile_drive_discs,
     compile_wengine,
@@ -8070,6 +8070,10 @@ def normalize_weathering(values):
         "condition:character:1621:winded",
         "condition:character:1631:winded",
     )
+    for element, condition in CURRENT_INFUSION.items():
+        old = f"condition:character:1621:current-{element.value}"
+        if old in result:
+            result.setdefault(condition.condition_id, result.pop(old))
     previous = [result.pop(key) for key in legacy if key in result]
     if any(v is not None and not isinstance(v, bool) for v in previous):
         raise ValueError("wind weathering condition must be boolean or null")

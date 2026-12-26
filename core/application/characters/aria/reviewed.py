@@ -18,6 +18,11 @@ ARIA_DELUSION_ACTIVE = ScenarioConditionId("condition:aria:delusion-active")
 ARIA_THIRD_CHARGE_ANOMALY_HIT = ScenarioConditionId(
     "condition:aria:third-charge-anomaly-hit"
 )
+ARIA_THIRD_CHARGE_KEYS = (
+    "basic-absolute-pitch-charge-3",
+    "basic-absolute-pitch-charge-3-cooperative",
+    "basic-absolute-pitch-enhanced",
+)
 ARIA_ETHER_ANOMALY_RECORD_ID = "anomaly:character:1501:ether-corruption"
 
 ARIA_BASIC_HEARTBEAT_MOVE_ID = MoveId("move:aria:basic-sweet-heartbeat")
@@ -149,7 +154,7 @@ _moves.append(
     _move(
         "basic-absolute-pitch-enhanced",
         move_id=ARIA_BASIC_PITCH_MOVE_ID,
-        label="普通攻击：绝对音准（强化蓄力）",
+        label="普通攻击：绝对音准（强化三段蓄力）",
         source_name="普通攻击：绝对音准",
         skill_group=SkillGroup.BASIC_ATTACK,
         damage_tags=_BASIC,
@@ -297,5 +302,6 @@ __all__ = [
     "ARIA_SPECIAL_NO_ICE_MOVE_ID",
     "ARIA_SUPPORT_ASSAULT_MOVE_ID",
     "ARIA_THIRD_CHARGE_ANOMALY_HIT",
+    "ARIA_THIRD_CHARGE_KEYS",
     "ARIA_ULTIMATE_MOVE_ID",
 ]

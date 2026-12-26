@@ -6,9 +6,7 @@ import re
 
 from core.types import (
     AnyFilter,
-    ANOMALY_ELEMENTS,
     AnomalyRecordId,
-    BASE_ELEMENT_BY_ELEMENT,
     BattleEventKind,
     CalculationNode,
     CharacterRole,
@@ -70,6 +68,7 @@ from ..nanoka_compiler import (
     compile_direct_moves,
     source_for,
 )
+from ..discharge import ARIA_PER_TEN, fixed_source_rates, reviewed_discharge_text
 from ..nanoka_source import NanokaRawRecord
 from ..templates import (
     AttributeAnomalyDamageEventTemplate,
@@ -82,18 +81,10 @@ from .reviewed import (
     ARIA_ETHER_ANOMALY_RECORD_ID,
     ARIA_REVIEWED_MAPPING,
     ARIA_THIRD_CHARGE_ANOMALY_HIT,
+    ARIA_THIRD_CHARGE_KEYS,
 )
 
 
-_DISCHARGE_RATE_ELEMENTS = (
-    Element.ETHER,
-    Element.ELECTRIC,
-    Element.FIRE,
-    Element.PHYSICAL,
-    Element.ICE,
-    Element.WIND,
-)
-_DISCHARGE_RATE_LABELS = ("以太", "电", "火", "物理", "冰", "风")
 _ENEMY_STUNNED = StateId("state:enemy:stunned")
 _ETHER_DISORDER_REMAINING_HALF_SECONDS = ScenarioParameterId(
     "parameter:aria:ether-disorder-remaining-half-seconds"
@@ -109,22 +100,6 @@ def _single_number(text: str, pattern: str, label: str) -> float:
     if len(matches) != 1:
         raise ValueError(f"{label} must contain one source value; found {len(matches)}")
     return float(matches[0].group("value"))
-
-
-def _core_rates(text: str) -> tuple[float, ...]:
-    clean = _plain(text)
-    match = re.search(
-        r"每10点初始异常掌控\s*(?P<ether>[\d.]+)%/"
-        r"(?P<electric>[\d.]+)%/(?P<fire>[\d.]+)%/"
-        r"(?P<physical>[\d.]+)%/(?P<ice>[\d.]+)%/(?P<wind>[\d.]+)%",
-        clean,
-    )
-    if match is None:
-        raise ValueError("Aria Core must contain the six typed anomaly Discharge ratios")
-    return tuple(float(match.group(key)) for key in _DISCHARGE_RATE_LABELS_KEYS)
-
-
-_DISCHARGE_RATE_LABELS_KEYS = ("ether", "electric", "fire", "physical", "ice", "wind")
 
 
 def _condition(condition_id: ScenarioConditionId, label: str, text: str) -> ScenarioCondition:
@@ -329,7 +304,7 @@ def _static_anomaly_entries(raw: NanokaRawRecord, *, extra_eligible: bool):
 
 def _core_discharge_refs(raw: NanokaRawRecord, level: int):
     core = _raw_core(raw, level)
-    rates = _core_rates(core.description)
+    rate = ARIA_PER_TEN[level - 1] / 1000
     creation_id = EffectId("effect:character:1501:core:discharge")
     ref = DamageEventTemplateRef(
         template_id=EventTemplateId("template:character:1501:core:discharge"),
@@ -351,9 +326,8 @@ def _core_discharge_refs(raw: NanokaRawRecord, level: int):
         crit_rule=NoCritRule(),
         move_id=None,
         multiplier_from_source_event=False,
-        source_multiplier_by_element=tuple(
-            (element, 1.0) for element in _DISCHARGE_RATE_ELEMENTS
-        ),
+        source_multiplier_by_element=fixed_source_rates(100),
+        source_multiplier_uses_tick_profile=False,
     )
     derived_refs = (
         DerivedDamageEventTemplateRef(
@@ -361,13 +335,9 @@ def _core_discharge_refs(raw: NanokaRawRecord, level: int):
             multiplier=FixedMultiplier(Resolved(1.0)),
         ),
     )
-    third_charge_templates = (
-        EventTemplateId(
-            "template:character:1501:basic-absolute-pitch-charge-3:main"
-        ),
-        EventTemplateId(
-            "template:character:1501:basic-absolute-pitch-charge-3-cooperative:main"
-        ),
+    third_charge_templates = tuple(
+        EventTemplateId(f"template:character:1501:{key}:main")
+        for key in ARIA_THIRD_CHARGE_KEYS
     )
     creation_effect = EventCreationEffect(
         rule=EffectRule(
@@ -390,80 +360,37 @@ def _core_discharge_refs(raw: NanokaRawRecord, level: int):
             unique_per_source_event=True,
         ),
     )
-    ratio_effects = []
-    for element, rate, label in zip(
-        _DISCHARGE_RATE_ELEMENTS, rates, _DISCHARGE_RATE_LABELS
-    ):
-        suffix = element.value
-        rate_factor = rate / 1000.0
-        family_element_filter = AnyFilter(
-            tuple(
-                ElementFilter(candidate)
-                for candidate in sorted(ANOMALY_ELEMENTS, key=lambda item: item.value)
-                if BASE_ELEMENT_BY_ELEMENT[candidate] is element
-            )
+    filters = (
+        DamageDealerFilter(ARIA_ID),
+        DamageTypeFilter(DamageType.ANOMALY),
+        DamageSubtypeFilter(DamageSubtype.DISCHARGE),
+        CreatedByEffectFilter(creation_id),
+    )
+    ratio_effects = tuple(
+        _modifier(
+            f"core:discharge:{suffix}",
+            creation_effect.rule.source,
+            CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
+            PanelStatDerivedValue(
+                source_character_id=ARIA_ID,
+                source_node=CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY,
+                coefficient=Resolved(coefficient),
+            ),
+            target=EffectTarget.TEAM,
+            filters=scope,
         )
-        ratio_effects.append(
-            _modifier(
-                f"core:discharge:{suffix}:initial-mastery-ratio",
-                source_for(
-                    ARIA_ID,
-                    f"core:discharge:{suffix}",
-                    EffectSourceType.CORE_PASSIVE,
-                    core.name,
-                    core.description,
-                ),
-                CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
-                PanelStatDerivedValue(
-                    source_character_id=ARIA_ID,
-                    source_node=CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY,
-                    coefficient=Resolved(rate_factor),
-                ),
-                target=EffectTarget.TEAM,
-                filters=(
-                    DamageDealerFilter(ARIA_ID),
-                    DamageTypeFilter(DamageType.ANOMALY),
-                    DamageSubtypeFilter(DamageSubtype.DISCHARGE),
-                    family_element_filter,
-                    CreatedByEffectFilter(creation_id),
-                ),
-            )
+        for suffix, coefficient, scope in (
+            ("initial-mastery-ratio", rate, filters),
+            ("stunned-target-ratio", rate / 2, (*filters, EnemyStateFilter(_ENEMY_STUNNED))),
         )
-        ratio_effects.append(
-            _modifier(
-                f"core:discharge:{suffix}:stunned-target-ratio",
-                source_for(
-                    ARIA_ID,
-                    f"core:discharge:{suffix}",
-                    EffectSourceType.CORE_PASSIVE,
-                    core.name,
-                    core.description,
-                ),
-                CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
-                PanelStatDerivedValue(
-                    source_character_id=ARIA_ID,
-                    source_node=CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY,
-                    coefficient=Resolved(rate_factor / 2.0),
-                ),
-                target=EffectTarget.TEAM,
-                filters=(
-                    DamageDealerFilter(ARIA_ID),
-                    DamageTypeFilter(DamageType.ANOMALY),
-                    DamageSubtypeFilter(DamageSubtype.DISCHARGE),
-                    family_element_filter,
-                    CreatedByEffectFilter(creation_id),
-                    EnemyStateFilter(_ENEMY_STUNNED),
-                ),
-            )
-        )
+    )
     return (
         (ref,),
         (template,),
         derived_refs,
         (creation_effect,),
-        tuple(ratio_effects),
+        ratio_effects,
         (creation_id,),
-        rates,
     )
 
 
@@ -473,6 +400,7 @@ def compile_aria(
     reviewed_mapping: NanokaReviewedMapping = ARIA_REVIEWED_MAPPING,
 ) -> CharacterCalculationDefinition:
     _validate_raw_record(raw_record, config)
+    raw_record = reviewed_discharge_text(raw_record)
     direct_entries, direct_templates, direct_diagnostics = compile_direct_moves(
         character_id=ARIA_ID,
         config=config,
@@ -495,7 +423,7 @@ def compile_aria(
         ),
         _condition(
             ARIA_THIRD_CHARGE_ANOMALY_HIT,
-            "本次第三段绝对音准重击命中异常目标",
+            "绝对音准三段蓄力（含协同、强化）重击命中异常目标",
             _raw_core(raw_record, config.core_level).description,
         ),
     ]
@@ -545,7 +473,6 @@ def compile_aria(
         discharge_creation_effects,
         discharge_ratio_effects,
         discharge_creation_ids,
-        discharge_rates,
     ) = _core_discharge_refs(raw_record, config.core_level)
     templates.extend(discharge_templates)
     core_rule_source = source_for(
@@ -559,7 +486,7 @@ def compile_aria(
         _rule(
             "core:anomaly-discharge",
             core_rule_source,
-            "核心被动：异放（按原异常元素、记录与倍率）",
+            "核心被动：异放（按初始异常掌控计算固定倍率）",
             core.description,
             RuleEligibility.ELIGIBLE,
             effects=(*discharge_creation_effects, *discharge_ratio_effects),

@@ -231,7 +231,7 @@ def test_grace_potential1_discharge_uses_one_selected_current_panel_record() -> 
     assert "potential1:pulse-discharge" in events[1]["semantic_id"]
     assert events[1]["modes"]["expected"]["status"] == "calculated"
     assert events[0]["modes"]["expected"]["value"] == pytest.approx(345.6751454435706)
-    assert events[1]["modes"]["expected"]["value"] == pytest.approx(2063.0582650393703)
+    assert events[1]["modes"]["expected"]["value"] == pytest.approx(2104.3194303401574)
     assert events[1]["modes"]["expected"]["anomaly_record_id"] == "anomaly:static-source:character:1011:electric"
     self_result = _calculate(_payload(
         "move-entry:character:1181:potential1-pulse-grenade",
@@ -240,7 +240,7 @@ def test_grace_potential1_discharge_uses_one_selected_current_panel_record() -> 
         enabled=("rule:character:1181:potential1:pulse-discharge",),
         source={"source_character_id": str(GRACE_ID), "element": "electric"},
     ))
-    assert self_result["events"][1]["modes"]["expected"]["value"] == pytest.approx(3225.4671849254996)
+    assert self_result["events"][1]["modes"]["expected"]["value"] == pytest.approx(3289.9765286240095)
 
     alias_result = _calculate(_payload(
         "move-entry:character:1181:potential1-pulse-grenade",
@@ -250,6 +250,9 @@ def test_grace_potential1_discharge_uses_one_selected_current_panel_record() -> 
         source={"source_character_id": "character:1371", "element": "ether:xuanmo"},
     ))
     assert alias_result["events"][1]["element"] == "ether:xuanmo"
+    for output in (result, self_result, alias_result):
+        nodes = output["events"][1]["modes"]["expected"]["calculation_breakdown"]
+        assert next(n["value"] for n in nodes if n["node"] == "anomaly.discharge.total-multiplier") == pytest.approx(3.57)
     assert alias_result["events"][1]["modes"]["expected"]["status"] == "calculated"
 
 
@@ -327,7 +330,7 @@ def test_grace_cycle_only_adds_pulse_and_discharge_when_pulse_grenade_is_ready()
     assert sum(event["damage_type"] == "direct" for event in with_pulse["events"]) == 2
     assert sum(event["damage_subtype"] == "discharge" for event in with_pulse["events"]) == 1
     values = [event["modes"]["expected"]["value"] for event in with_pulse["events"]]
-    assert sorted(values) == pytest.approx(sorted((158.32738780582207, 345.6751454435706, 3225.4671849254996)))
+    assert sorted(values) == pytest.approx(sorted((158.32738780582207, 345.6751454435706, 3289.9765286240095)))
 
     c6_cycle = _calculate(_payload(
         "move-entry:character:1181:potential1-cycle-single-throw",

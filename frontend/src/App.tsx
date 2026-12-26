@@ -368,7 +368,7 @@ function Workbench({draft,base,setBase,restore}:{
     "move-entry:character:1511:ex-special",
     "move-entry:character:1511:quick-assist",
   ]);
-  const ariaPolarMoveEntries = new Set([
+  const ariaThirdChargeEntries = new Set([
     "move-entry:character:1501:basic-absolute-pitch-charge-3",
     "move-entry:character:1501:basic-absolute-pitch-charge-3-cooperative",
     "move-entry:character:1501:basic-absolute-pitch-enhanced",
@@ -383,7 +383,7 @@ function Workbench({draft,base,setBase,restore}:{
     currentOperatorId === "character:1511"
       && nangongSelfPolarMoveEntries.has(moveEntryId)
     || currentOperatorId === "character:1501"
-      && ariaPolarMoveEntries.has(moveEntryId)
+      && ariaThirdChargeEntries.has(moveEntryId)
       && conditionValuesRef.current["condition:character:1511:aria-full-participation"] === true
   );
   const nangongChainPolarMayTrigger = selectedPolarMove?.damage_type === "direct"
@@ -443,10 +443,6 @@ function Workbench({draft,base,setBase,restore}:{
     dischargeAnomalySourceKey,
     dischargeSourceDefaultCharacterId,
   );
-  const ariaThirdChargeEntries = new Set([
-    "move-entry:character:1501:basic-absolute-pitch-charge-3",
-    "move-entry:character:1501:basic-absolute-pitch-charge-3-cooperative",
-  ]);
   const showAriaDischargeSource = currentOperatorId === "character:1501"
     && ariaThirdChargeEntries.has(moveEntryId)
     && conditionValuesRef.current["condition:aria:third-charge-anomaly-hit"] === true
@@ -1926,7 +1922,7 @@ function Workbench({draft,base,setBase,restore}:{
             </select></label>
           </div>}
           {showBurniceDischargeSource && <div className="control-list yanagi-polar-source">
-            <div className="section-heading compact"><div><p className="eyebrow">BURNICE DISCHARGE SOURCE</p><h2>灼热抛接异放来源</h2><p className="control-section-hint">选择当前队伍中的一条异常记录；默认使用柏妮思自身灼烧。来源按当前面板结算，不切换操作角色。</p></div></div>
+            <div className="section-heading compact"><div><p className="eyebrow">BURNICE DISCHARGE SOURCE</p><h2>灼热抛接异放来源</h2><p className="control-section-hint">选择当前队伍中的一条异常记录；默认使用柏妮思自身灼烧。异放按所选记录的异常效果强度和技能固定倍率结算。</p></div></div>
             <label className="select-field"><span>异常来源</span><select value={effectiveBurniceAnomalySource?.key ?? ""} onChange={(event) => setBurniceAnomalySourceKey(event.target.value || null)}>
               {burniceAnomalySources.map((option) => <option key={option.key} value={option.key}>
                 {characters.find((character) => character.character_id === option.characterId)?.display_name ?? option.characterId} · {elementLabel(option.element)}
@@ -1934,7 +1930,7 @@ function Workbench({draft,base,setBase,restore}:{
             </select></label>
           </div>}
           {showGraceDischargeSource && <div className="control-list yanagi-polar-source">
-            <div className="section-heading compact"><div><p className="eyebrow">GRACE DISCHARGE SOURCE</p><h2>脉冲手雷异放来源</h2><p className="control-section-hint">选择当前队伍的一条异常记录；默认使用格莉丝自身感电。来源按当前面板结算，不切换操作角色。</p></div></div>
+            <div className="section-heading compact"><div><p className="eyebrow">GRACE DISCHARGE SOURCE</p><h2>脉冲手雷异放来源</h2><p className="control-section-hint">选择当前队伍的一条异常记录；默认使用格莉丝自身感电。异放按所选记录的异常效果强度和技能固定倍率结算。</p></div></div>
             <label className="select-field"><span>异常来源</span><select value={effectiveGraceAnomalySource?.key ?? ""} onChange={(event) => setGraceAnomalySourceKey(event.target.value || null)}>
               {graceAnomalySources.map((option) => <option key={option.key} value={option.key}>
                 {characters.find((character) => character.character_id === option.characterId)?.display_name ?? option.characterId} · {elementLabel(option.element)}
@@ -1942,7 +1938,7 @@ function Workbench({draft,base,setBase,restore}:{
             </select></label>
           </div>}
           {(showAriaDischargeSource || showNangongDischargeSource || showPromeiaDischargeSource || showPhoenixSource) && <div className="control-list yanagi-polar-source">
-            <div className="section-heading compact"><div><p className="eyebrow">DISCHARGE SOURCE</p><h2>异放原异常来源</h2><p className="control-section-hint">选择一条当前队伍的普通异常记录，默认使用触发者自身属性。来源按当前面板结算。</p></div></div>
+            <div className="section-heading compact"><div><p className="eyebrow">DISCHARGE SOURCE</p><h2>异放原异常来源</h2><p className="control-section-hint">选择一条当前队伍的普通异常记录。记录提供属性和异常效果强度，倍率由触发者的技能决定。</p></div></div>
             <label className="select-field"><span>原异常来源</span><select value={effectiveDischargeAnomalySource?.key ?? ""} onChange={(event) => setDischargeAnomalySourceKey(event.target.value || null)}>
               {dischargeAnomalySources.map((option) => <option key={option.key} value={option.key}>
                 {characters.find((character) => character.character_id === option.characterId)?.display_name ?? option.characterId} · {elementLabel(option.element)}
@@ -2226,18 +2222,10 @@ function FlareFormula({event}: {event: CalculationEvent}) {
 function dischargeMultiplierSummary(event: CalculationEvent): string | null {
   if (event.damage_subtype !== "discharge") return null;
   const breakdown = event.modes.expected?.calculation_breakdown ?? [];
-  const valueFor = (node: string) => breakdown.find((item) => item.node === node)?.value;
-  const sourceTickMultiplier = valueFor("anomaly.discharge.original-anomaly-multiplier");
-  const dischargeMultiplier = valueFor("discharge.proficiency-multiplier");
-  const totalMultiplier = valueFor("anomaly.discharge.total-multiplier");
-  if (typeof sourceTickMultiplier !== "number"
-    || typeof dischargeMultiplier !== "number"
-    || typeof totalMultiplier !== "number"
-    || !Number.isFinite(sourceTickMultiplier)
-    || !Number.isFinite(dischargeMultiplier)
-    || !Number.isFinite(totalMultiplier)) return null;
-  if (event.semantic_id.startsWith("event:character:1641:")) return `固定异放倍率 ${formatMultiplierPercent(totalMultiplier)}`;
-  return `原异常每跳 ${formatMultiplierPercent(sourceTickMultiplier)} × 异放倍率 ${formatMultiplierPercent(dischargeMultiplier)} = 结算倍率 ${formatMultiplierPercent(totalMultiplier)}`;
+  const total = breakdown.find((item) => item.node === "anomaly.discharge.total-multiplier")?.value;
+  return typeof total === "number" && Number.isFinite(total)
+    ? `异放结算倍率 ${formatMultiplierPercent(total)}`
+    : null;
 }
 
 function CalculationDiagnosticList({

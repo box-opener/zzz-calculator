@@ -21,7 +21,6 @@ from core.application.characters.templates import (
 )
 from core.types import (
     AnyFilter,
-    BASE_ELEMENT_BY_ELEMENT,
     CalculationNode,
     CharacterRole,
     DamageDealerFilter,
@@ -226,7 +225,7 @@ def test_core_ratio_source_curves_are_stable_across_all_core_levels() -> None:
     assert _modifier(_rule(high, "core:mastery-and-impact")).result.value == Resolved(120.0)
     assert _modifier(_rule(low, "core:team-current-damage-bonus")).result.value == Resolved(0.13)
     assert _modifier(_rule(high, "core:team-current-damage-bonus")).result.value == Resolved(0.25)
-    expected_source_rates = (7.2, 3.6, 9.0, 0.63, 0.9, 0.36)
+    expected_source_rates = (4.5,) * 6
     for definition in (low, high):
         templates = tuple(
             item
@@ -258,14 +257,8 @@ def test_voice_discharge_is_one_explicit_dynamic_query_not_anomaly_event_child()
     )
     assert len(templates) == 1
     template = templates[0]
-    assert template.source_multiplier_by_element == (
-        (Element.ETHER, 7.2),
-        (Element.ELECTRIC, 3.6),
-        (Element.FIRE, 9.0),
-        (Element.PHYSICAL, 0.63),
-        (Element.ICE, 0.9),
-        (Element.WIND, 0.36),
-    )
+    assert not template.source_multiplier_uses_tick_profile
+    assert {value for _, value in template.source_multiplier_by_element} == {4.5}
     assert template.history_record_source is None
     assert template.multiplier_from_source_event is False
     assert template.ref.skill_group is None
@@ -308,45 +301,24 @@ def test_voice_discharge_stack_ratios_and_c2_are_relative_to_selected_source_rec
     c2 = _rule(definition, "cinema2:normal-voice-ratio")
     assert c2.eligibility is RuleEligibility.ELIGIBLE
     assert c2.condition_not_ids == ("condition:character:1511:voice-changed-mode",)
-    for element in (Element.ETHER, Element.ELECTRIC, Element.FIRE, Element.PHYSICAL, Element.ICE, Element.WIND):
-        suffix = element.value.replace(":", "-")
-        normal_effect = _modifier(
-            normal,
-            f"effect:character:1511:core:voice-discharge:stack-ratio:{suffix}",
+    normal_effect = _modifier(normal)
+    c2_effect = _modifier(c2)
+    assert len(normal.effects) == len(c2.effects) == 1
+    assert not any(isinstance(f, (AnyFilter, ElementFilter)) for f in normal_effect.rule.filters)
+    assert isinstance(normal_effect.result.value, ScenarioParameterDerivedValue)
+    assert normal_effect.result.value.base == Resolved(1.0)
+    assert normal_effect.result.value.coefficient == Resolved(0.25)
+    assert isinstance(c2_effect.result.value, ScenarioParameterDerivedValue)
+    assert c2_effect.result.value.base == Resolved(0.0)
+    assert c2_effect.result.value.coefficient == Resolved(0.10)
+    assert all(
+        any(
+            isinstance(item, EventTemplateIdFilter)
+            and item.template_id == template.ref.template_id
+            for item in effect.rule.filters
         )
-        c2_effect = _modifier(
-            c2,
-            f"effect:character:1511:cinema2:normal-voice-ratio:{suffix}",
-        )
-        assert isinstance(normal_effect.result.value, ScenarioParameterDerivedValue)
-        assert normal_effect.result.value.base == Resolved(1.0)
-        assert normal_effect.result.value.coefficient == Resolved(0.25)
-        assert isinstance(c2_effect.result.value, ScenarioParameterDerivedValue)
-        assert c2_effect.result.value.base == Resolved(0.0)
-        assert c2_effect.result.value.coefficient == Resolved(0.10)
-        assert all(
-            any(
-                isinstance(item, EventTemplateIdFilter)
-                and item.template_id == template.ref.template_id
-                for item in effect.rule.filters
-            )
-            for effect in (normal_effect, c2_effect)
-        )
-        family_scope = next(
-            item
-            for item in normal_effect.rule.filters
-            if isinstance(item, (AnyFilter, ElementFilter))
-        )
-        actual_family = (
-            {item.element for item in family_scope.filters}
-            if isinstance(family_scope, AnyFilter)
-            else {family_scope.element}
-        )
-        assert actual_family == {
-            candidate
-            for candidate, base in BASE_ELEMENT_BY_ELEMENT.items()
-            if base is element
-        }
+        for effect in (normal_effect, c2_effect)
+    )
 
     voice_stacks = next(
         item for item in definition.scenario_parameters if item.parameter_id == _VOICE_STACKS
@@ -374,20 +346,13 @@ def test_cinema6_changed_voice_uses_relative_base_and_locked_disable_guard() -> 
     assert changed.eligibility is RuleEligibility.ELIGIBLE
     assert mode.condition_id in changed.condition_ids
     assert changed.stack_count == changed.stack_min == changed.stack_max == 1
-    normal_rates = (7.2, 3.6, 9.0, 0.63, 0.9, 0.36)
-    changed_rates = (8.0, 4.0, 10.0, 0.7, 1.0, 0.4)
-    elements = (Element.ETHER, Element.ELECTRIC, Element.FIRE, Element.PHYSICAL, Element.ICE, Element.WIND)
-    for element, normal, changed_rate in zip(elements, normal_rates, changed_rates):
-        suffix = element.value.replace(":", "-")
-        effect = _modifier(
-            changed,
-            f"effect:character:1511:cinema6:changed-voice-discharge:stack-ratio:{suffix}",
-        )
-        k = changed_rate / normal
-        assert isinstance(effect.result.value, ScenarioParameterDerivedValue)
-        assert effect.result.value.parameter_id == _VOICE_STACKS
-        assert effect.result.value.base == Resolved(k)
-        assert effect.result.value.coefficient == Resolved(k * 0.25)
+    assert len(changed.effects) == 1
+    effect = _modifier(changed)
+    k = 5 / 4.5
+    assert isinstance(effect.result.value, ScenarioParameterDerivedValue)
+    assert effect.result.value.parameter_id == _VOICE_STACKS
+    assert effect.result.value.base == Resolved(k)
+    assert effect.result.value.coefficient == Resolved(k * 0.25)
 
     guard = _rule(c6, "cinema6:changed-voice-disabled-guard")
     unresolved = next(item for item in guard.effects if isinstance(item, UnresolvedEffect))
@@ -606,6 +571,7 @@ def test_voice_discharge_api_inherits_janes_selected_record_crit_once() -> None:
     assert event["modes"]["expected"]["anomaly_record_id"] == (
         "anomaly:static-source:character:1261:physical"
     )
+    assert _api_breakdown(event, "anomaly.discharge.total-multiplier") == pytest.approx(9.0)
     assert _api_breakdown(event, "anomaly.discharge.crit-region") == pytest.approx(1.272)
 
 

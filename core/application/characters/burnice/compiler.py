@@ -73,6 +73,7 @@ from ..nanoka_compiler import (
     compile_direct_moves,
     source_for,
 )
+from ..discharge import SPECIAL_THROW, fixed_source_rates, reviewed_discharge_text
 from ..nanoka_source import load_nanoka_raw_record
 from ..templates import (
     AttributeAnomalyDamageEventTemplate,
@@ -602,41 +603,12 @@ def _static_burn_tick_entry(raw: NanokaRawRecord, multiplier: float):
     return entry, template
 
 
-def _special_throw_source_multipliers(raw: NanokaRawRecord):
-    source_move = next(
-        (item for item in raw.moves if item.name == "强化特殊技：灼热抛接法"),
-        None,
-    )
-    if source_move is None:
-        raise ValueError("Burnice source is missing the Potential 1 Special Throw description")
-    values = tuple(
-        float(value)
-        for value in re.findall(r"([\d.]+)%", _plain(source_move.description))
-    )
-    if len(values) != 6:
-        raise ValueError(
-            "Burnice Special Throw must define six Discharge source multipliers; "
-            f"found {len(values)}"
-        )
-    ether, electric, fire, physical, ice, wind = (value / 100.0 for value in values)
-    return (
-        (Element.ETHER, ether),
-        (Element.XUANMO, ether),
-        (Element.ELECTRIC, electric),
-        (Element.FIRE, fire),
-        (Element.PHYSICAL, physical),
-        (Element.LINREN, physical),
-        (Element.ICE, ice),
-        (Element.LIESHUANG, ice),
-        (Element.WIND, wind),
-    )
-
-
 def compile_burnice(
     config: BurniceCompileConfig,
     raw_record: NanokaRawRecord,
 ) -> CharacterCalculationDefinition:
     _validate_raw(raw_record, config)
+    raw_record = reviewed_discharge_text(raw_record)
     direct_entries, direct_templates, direct_diagnostics = compile_direct_moves(
         character_id=BURNICE_ID,
         config=config,
@@ -1336,7 +1308,8 @@ def compile_burnice(
             crit_rule=NoCritRule(),
             move_id=None,
             multiplier_from_source_event=False,
-            source_multiplier_by_element=_special_throw_source_multipliers(raw_record),
+            source_multiplier_by_element=fixed_source_rates(SPECIAL_THROW),
+            source_multiplier_uses_tick_profile=False,
         )
         templates.append(discharge_template)
         throw_entry_index = next(

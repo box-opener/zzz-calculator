@@ -27,9 +27,7 @@ from core.application.execution import MatchedEffectApplication, apply_matched_m
 from core.presentation.calculation_service import calculate_payload
 from core.presentation.registry import build_registered_editor_view
 from core.types import (
-    ANOMALY_ELEMENTS,
     AnyFilter,
-    BASE_ELEMENT_BY_ELEMENT,
     CalculationNode,
     CharacterSnapshot,
     CharacterRole,
@@ -219,15 +217,7 @@ def test_core_panel_and_elemental_discharge_rules_keep_known_scopes() -> None:
     creation = [item for item in discharge_rule.effects if isinstance(item, EventCreationEffect)]
     ratio_effects = [item for item in discharge_rule.effects if isinstance(item, ModifierEffect)]
     assert len(creation) == 1
-    assert len(ratio_effects) == 12
-    expected = {
-        Element.ETHER: 27.5,
-        Element.ELECTRIC: 14.3,
-        Element.FIRE: 35.7,
-        Element.PHYSICAL: 2.5,
-        Element.ICE: 3.6,
-        Element.WIND: 1.4,
-    }
+    assert len(ratio_effects) == 2
     assert ARIA_THIRD_CHARGE_ANOMALY_HIT in discharge_rule.condition_ids
     source_move_filter = next(
         item for item in creation[0].rule.filters if isinstance(item, AnyFilter)
@@ -239,43 +229,17 @@ def test_core_panel_and_elemental_discharge_rules_keep_known_scopes() -> None:
     } == {
         "template:character:1501:basic-absolute-pitch-charge-3:main",
         "template:character:1501:basic-absolute-pitch-charge-3-cooperative:main",
+        "template:character:1501:basic-absolute-pitch-enhanced:main",
     }
-    for element, rate in expected.items():
-        base = next(
-            item
-            for item in ratio_effects
-            if f"{element.value}:initial-mastery-ratio" in str(item.rule.effect_id)
-        )
-        assert isinstance(base.result.value, PanelStatDerivedValue)
-        assert base.result.value.source_node is CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY
-        assert base.result.value.coefficient == Resolved(rate / 1000.0)
-        stunned = next(
-            item
-            for item in ratio_effects
-            if f"{element.value}:stunned-target-ratio" in str(item.rule.effect_id)
-        )
-        assert isinstance(stunned.result.value, PanelStatDerivedValue)
-        assert stunned.result.value.coefficient == Resolved(rate / 2000.0)
-        assert any(isinstance(filter_, DamageSubtypeFilter) and filter_.damage_subtype is DamageSubtype.DISCHARGE for filter_ in base.rule.filters)
-        assert any(
-            isinstance(filter_, CreatedByEffectFilter)
-            and filter_.effect_id == creation[0].rule.effect_id
-            for filter_ in base.rule.filters
-        )
-        family_filter = next(
-            filter_
-            for filter_ in base.rule.filters
-            if isinstance(filter_, AnyFilter)
-            and any(isinstance(item, ElementFilter) for item in filter_.filters)
-        )
-        family_elements = {
-            item.element for item in family_filter.filters if isinstance(item, ElementFilter)
-        }
-        assert family_elements == {
-            candidate
-            for candidate in ANOMALY_ELEMENTS
-            if BASE_ELEMENT_BY_ELEMENT[candidate] is element
-        }
+    base, stunned = ratio_effects
+    assert base.result.value.coefficient == Resolved(0.018)
+    assert stunned.result.value.coefficient == Resolved(0.009)
+    for effect in ratio_effects:
+        assert isinstance(effect.result.value, PanelStatDerivedValue)
+        assert effect.result.value.source_node is CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY
+        assert not any(isinstance(f, (AnyFilter, ElementFilter)) for f in effect.rule.filters)
+        assert DamageSubtypeFilter(DamageSubtype.DISCHARGE) in effect.rule.filters
+        assert CreatedByEffectFilter(creation[0].rule.effect_id) in effect.rule.filters
 
     assert not any(
         "紊乱" in item.display_name or "侵蚀" in item.display_name
@@ -292,7 +256,7 @@ def test_core_proficiency_bonus_does_not_change_initial_mastery_derived_effects(
         item
         for item in core_rule.effects
         if isinstance(item, ModifierEffect)
-        and str(item.rule.effect_id).endswith("ether:initial-mastery-ratio")
+        and str(item.rule.effect_id).endswith(":initial-mastery-ratio")
     )
     cinema_rate = next(
         item
@@ -335,28 +299,10 @@ def test_core_proficiency_bonus_does_not_change_initial_mastery_derived_effects(
         )
 
     assert observed[0] == observed[1]
-    assert observed[0][core_ratio.rule.effect_id] == Resolved(0.0275 * 101.0)
+    assert observed[0][core_ratio.rule.effect_id] == Resolved(0.018 * 101.0)
     assert observed[0][cinema_rate.rule.effect_id] == Resolved(0.255)
 
-    raw = load_raw_record(_source_data())
-    elements = (
-        Element.ETHER,
-        Element.ELECTRIC,
-        Element.FIRE,
-        Element.PHYSICAL,
-        Element.ICE,
-        Element.WIND,
-    )
-    for level, source_core in enumerate(raw.core_levels, start=1):
-        text = re.sub(r"<[^>]*>", "", source_core.description)
-        match = re.search(
-            r"每10点初始异常掌控\s*([\d.]+)%/([\d.]+)%/([\d.]+)%/"
-            r"([\d.]+)%/([\d.]+)%/([\d.]+)%",
-            text,
-        )
-        assert match is not None
-        source_rates = tuple(float(item) for item in match.groups())
-
+    for level, source_rate in enumerate((9, 10.5, 12, 13.8, 15, 16.5, 18), start=1):
         level_raw, level_definition = _definition(AriaCompileConfig(core_level=level))
         level_core = level_raw.core_levels[level - 1]
         panel_match = re.search(
@@ -369,18 +315,16 @@ def test_core_proficiency_bonus_does_not_change_initial_mastery_derived_effects(
         assert panel_effect.result.value.value == pytest.approx(float(panel_match.group(1)))
 
         level_discharge = _rule(level_definition, "core:anomaly-discharge")
-        for element, source_rate in zip(elements, source_rates):
-            effect = next(
-                item
-                for item in level_discharge.effects
-                if isinstance(item, ModifierEffect)
-                and str(item.rule.effect_id).endswith(
-                    f"{element.value}:initial-mastery-ratio"
-                )
-            )
-            assert isinstance(effect.result.value, PanelStatDerivedValue)
-            assert effect.result.value.source_node is CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY
-            assert effect.result.value.coefficient == Resolved(source_rate / 1000.0)
+        assert f"每10点初始异常掌控{source_rate:g}%" in level_discharge.original_text
+        assert "相对于原属性异常" not in level_discharge.original_text
+        effect = next(
+            item for item in level_discharge.effects
+            if isinstance(item, ModifierEffect)
+            and str(item.rule.effect_id).endswith(":initial-mastery-ratio")
+        )
+        assert isinstance(effect.result.value, PanelStatDerivedValue)
+        assert effect.result.value.source_node is CalculationNode.CHARACTER_INITIAL_ANOMALY_MASTERY
+        assert effect.result.value.coefficient == Resolved(source_rate / 1000.0)
 
 
 def test_cinema1_override_is_rule_controlled_and_falls_back_to_source_record() -> None:
@@ -795,22 +739,52 @@ def _aria_variant_discharge_api_payload(
 
 
 @pytest.mark.parametrize(
-    ("source_character_id", "source_element", "expected_ratio"),
-    (
-        ("character:1371", "ether:xuanmo", 2.475),
-        ("character:1091", "ice:lieshuang", 0.324),
-        ("character:1261", "physical", 0.225),
-    ),
+    ("source_character_id", "source_element"),
+    (("character:1371", "ether:xuanmo"), ("character:1091", "ice:lieshuang"),
+     ("character:1261", "physical")),
 )
-def test_aria_discharge_uses_real_source_family_ratio_through_api(
-    source_character_id: str,
-    source_element: str,
-    expected_ratio: float,
+@pytest.mark.parametrize("charge", ["charge-3", "charge-3-cooperative", "enhanced"])
+def test_aria_third_charge_creates_one_linked_fixed_discharge(
+    source_character_id: str, source_element: str, charge: str,
 ) -> None:
-    event = _api_discharge_event(
-        _aria_variant_discharge_api_payload(source_character_id, source_element)
-    )
-
+    payload = _aria_variant_discharge_api_payload(source_character_id, source_element)
+    payload["move_entry_id"] = f"move-entry:character:1501:basic-absolute-pitch-{charge}"
+    payload["condition_values"]["condition:aria:delusion-active"] = charge == "enhanced"
+    payload["enemy"]["is_stunned"] = charge == "enhanced"
+    response = api_client.post("/api/v1/moves/calculate", json=payload)
+    assert response.status_code == 200, response.text
+    direct, event = response.json()["events"]
+    assert event["damage_subtype"] == "discharge"
+    assert event["semantic_id"].endswith(direct["semantic_id"])
+    assert event["repeat_count"] == 1
     assert event["element"] == source_element
-    assert event["modes"]["expected"]["status"] == "calculated"
-    assert _crit_breakdown_value(event, "discharge.proficiency-multiplier") == pytest.approx(expected_ratio)
+    mode = event["modes"]["expected"]
+    assert mode["status"] == "calculated"
+    assert mode["anomaly_record_id"] == f"anomaly:static-source:{source_character_id}:{source_element.replace(':', '-')}"
+    expected = 90 * 0.018 * (1.5 if charge == "enhanced" else 1)
+    assert _crit_breakdown_value(event, "anomaly.discharge.total-multiplier") == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("charge,hit", [("charge-1", True), ("charge-2", True), ("enhanced", False)])
+def test_aria_discharge_requires_third_charge_and_anomaly_hit(charge, hit):
+    payload = _aria_variant_discharge_api_payload("character:1261", "physical")
+    del payload["discharge_anomaly_source"]
+    payload["move_entry_id"] = f"move-entry:character:1501:basic-absolute-pitch-{charge}"
+    payload["condition_values"] = {
+        "condition:aria:delusion-active": charge == "enhanced",
+        "condition:aria:third-charge-anomaly-hit": hit,
+    }
+    response = api_client.post("/api/v1/moves/calculate", json=payload)
+    assert response.status_code == 200, response.text
+    assert [e["damage_type"] for e in response.json()["events"]] == ["direct"]
+
+
+def test_aria_enhanced_charge_defaults_to_her_own_ether_record():
+    payload = _aria_variant_discharge_api_payload("character:1261", "physical")
+    del payload["discharge_anomaly_source"]
+    payload["move_entry_id"] = "move-entry:character:1501:basic-absolute-pitch-enhanced"
+    payload["condition_values"]["condition:aria:delusion-active"] = True
+    event = _api_discharge_event(payload)
+    assert event["element"] == "ether"
+    assert event["modes"]["expected"]["anomaly_record_id"] == "anomaly:static-source:character:1501:ether"
+    assert _crit_breakdown_value(event, "anomaly.discharge.total-multiplier") == pytest.approx(1.62)

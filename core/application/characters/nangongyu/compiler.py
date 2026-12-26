@@ -6,7 +6,6 @@ import re
 
 from core.types import (
     AnyFilter,
-    BASE_ELEMENT_BY_ELEMENT,
     AnomalyRecordId,
     BattleEventKind,
     CalculationNode,
@@ -27,7 +26,6 @@ from core.types import (
     EffectSourceType,
     EffectTarget,
     Element,
-    ElementFilter,
     EnemyStateFilter,
     EventCreationEffect,
     EventCreationResult,
@@ -81,6 +79,8 @@ from ..nanoka_compiler import (
     effective_skill_level,
     source_for,
 )
+from ..aria.reviewed import ARIA_THIRD_CHARGE_KEYS
+from ..discharge import CHANGED_VOICE, VOICE, fixed_source_rates, reviewed_discharge_text
 from ..nanoka_source import NanokaRawRecord
 from ..templates import (
     AttributeAnomalyDamageEventTemplate,
@@ -95,16 +95,6 @@ from .reviewed import (
 )
 
 
-_DISCHARGE_ELEMENTS = (
-    Element.ETHER,
-    Element.ELECTRIC,
-    Element.FIRE,
-    Element.PHYSICAL,
-    Element.ICE,
-    Element.WIND,
-)
-_ELEMENT_KEYS = ("ether", "electric", "fire", "physical", "ice", "wind")
-_ELEMENT_LABELS = ("以太", "电", "火", "物理", "冰", "风")
 _ENEMY_STUNNED = StateId("state:enemy:stunned")
 _VOICE_STACKS = ScenarioParameterId("parameter:character:1511:voice-stacks")
 _DANCE_STACKS = ScenarioParameterId("parameter:character:1511:dance-all-night-stacks")
@@ -141,31 +131,6 @@ def _one_number(text: str, pattern: str, label: str) -> float:
     if len(matches) != 1:
         raise ValueError(f"{label} must contain one source value; found {len(matches)}")
     return float(matches[0].group("value"))
-
-
-def _core_rates(text: str) -> tuple[float, ...]:
-    match = re.search(
-        r"相对于原属性异常伤害的比例为\s*"
-        r"(?P<ether>[\d.]+)%/(?P<electric>[\d.]+)%/(?P<fire>[\d.]+)%/"
-        r"(?P<physical>[\d.]+)%/(?P<ice>[\d.]+)%/(?P<wind>[\d.]+)%",
-        _plain(text),
-    )
-    if match is None:
-        raise ValueError("Nangong Yu Core must contain all six typed Discharge ratios")
-    return tuple(float(match.group(key)) / 100.0 for key in _ELEMENT_KEYS)
-
-
-def _element_family_filter(element: Element):
-    members = tuple(
-        candidate
-        for candidate, base_element in BASE_ELEMENT_BY_ELEMENT.items()
-        if base_element is element
-    )
-    if not members:
-        raise ValueError(f"No source element family for {element}")
-    if len(members) == 1:
-        return ElementFilter(element)
-    return AnyFilter(tuple(ElementFilter(candidate) for candidate in members))
 
 
 def _core_proficiency(text: str) -> float:
@@ -392,8 +357,6 @@ def _static_ether_entries(raw: NanokaRawRecord):
 
 def _discharge_contract(raw: NanokaRawRecord, *, core_level: int):
     core = _raw_core(raw, core_level)
-    normal_rates = _core_rates(core.description)
-    changed_rates = _core_rates(_raw_cinema(raw, 6).description)
     core_rule_id = RuleItemId("rule:character:1511:core:voice-discharge")
     core_source = source_for(
         NANGONGYU_ID,
@@ -429,8 +392,8 @@ def _discharge_contract(raw: NanokaRawRecord, *, core_level: int):
         crit_rule=NoCritRule(),
         move_id=None,
         multiplier_from_source_event=False,
-        source_multiplier_uses_tick_profile=True,
-        source_multiplier_by_element=tuple(zip(_DISCHARGE_ELEMENTS, normal_rates)),
+        source_multiplier_uses_tick_profile=False,
+        source_multiplier_by_element=fixed_source_rates(VOICE),
     )
     entry = MoveCalculationEntry(
         entry_id=MoveEntryId("move-entry:character:1511:core:voice-discharge"),
@@ -449,7 +412,7 @@ def _discharge_contract(raw: NanokaRawRecord, *, core_level: int):
                 variant_id=MultiplierVariantId(
                     "variant:character:1511:core:voice-discharge"
                 ),
-                label="按所选原异常记录倍率",
+                label="固定倍率，按颤音层数提升",
                 parameter_name="颤音异放倍率",
                 multiplier=FixedMultiplier(Resolved(1.0)),
             ),
@@ -457,7 +420,7 @@ def _discharge_contract(raw: NanokaRawRecord, *, core_level: int):
         main_damage_event=ref,
         condition_ids=(_VOICE_DISCHARGE_READY, _TARGET_HAS_ACTIVE_ANOMALY),
     )
-    return core_source, changed_source, entry, template, normal_rates, changed_rates
+    return core_source, changed_source, entry, template
 
 
 def _polar_event(
@@ -521,6 +484,7 @@ def compile_nangongyu(
     reviewed_mapping: NanokaReviewedMapping = NANGONGYU_REVIEWED_MAPPING,
 ) -> CharacterCalculationDefinition:
     _validate_raw(raw_record, config)
+    raw_record = reviewed_discharge_text(raw_record)
     direct_entries, direct_templates, direct_diagnostics = compile_direct_moves(
         character_id=NANGONGYU_ID,
         config=config,
@@ -628,8 +592,6 @@ def compile_nangongyu(
         changed_source,
         discharge_entry,
         discharge_template,
-        normal_rates,
-        changed_rates,
     ) = _discharge_contract(raw_record, core_level=config.core_level)
     entries.append(discharge_entry)
     templates.append(discharge_template)
@@ -644,21 +606,21 @@ def compile_nangongyu(
         DamageSubtypeFilter(DamageSubtype.DISCHARGE),
         EventTemplateIdFilter(discharge_template.ref.template_id),
     )
-    normal_rate_effects = tuple(
-        _modifier(
-            f"core:voice-discharge:stack-ratio:{element.value.replace(':', '-')}",
-            normal_source,
+
+    def stack_effect(key, source, base: float, per_stack: float):
+        return _modifier(
+            key,
+            source,
             CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
             ScenarioParameterDerivedValue(
                 parameter_id=str(_VOICE_STACKS),
-                base=Resolved(1.0),
-                coefficient=Resolved(0.25),
+                base=Resolved(base),
+                coefficient=Resolved(per_stack),
             ),
             target=EffectTarget.TEAM,
-            filters=(*discharge_filters, _element_family_filter(element)),
+            filters=discharge_filters,
         )
-        for element in _DISCHARGE_ELEMENTS
-    )
+
     rules = [
         core_mastery_rule,
         _rule(
@@ -667,7 +629,7 @@ def compile_nangongyu(
             "核心被动：颤音异放（显式选择原异常记录）",
             _raw_core(raw_record, config.core_level).description,
             RuleEligibility.ELIGIBLE,
-            effects=normal_rate_effects,
+            effects=(stack_effect("core:voice-discharge:stack-ratio", normal_source, 1.0, 0.25),),
             conditions=discharge_common_conditions,
             not_conditions=(_VOICE_CHANGED_MODE,),
             stack_count=1,
@@ -708,7 +670,7 @@ def compile_nangongyu(
                         reason=UnresolvedReason.MISSING_SPEC_RULE,
                         notes=(
                             "The current request selects Nangong Yu's normal Voice Discharge, "
-                            "but its Core rule is disabled. The source ratio cannot be reported as a complete result without the per-stack ratio effect."
+                            "but its Core rule is disabled. The fixed ratio cannot be reported as a complete result without the per-stack ratio effect."
                         ),
                         original_text=_raw_core(raw_record, config.core_level).description,
                     ),
@@ -721,25 +683,7 @@ def compile_nangongyu(
     changed_rule_id = RuleItemId(
         "rule:character:1511:cinema6:changed-voice-discharge"
     )
-    changed_rate_effects = []
-    for element, normal_ratio, changed_ratio in zip(
-        _DISCHARGE_ELEMENTS, normal_rates, changed_rates
-    ):
-        relative_ratio = changed_ratio / normal_ratio
-        changed_rate_effects.append(
-            _modifier(
-                f"cinema6:changed-voice-discharge:stack-ratio:{element.value.replace(':', '-')}",
-                changed_source,
-                CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
-                ScenarioParameterDerivedValue(
-                    parameter_id=str(_VOICE_STACKS),
-                    base=Resolved(relative_ratio),
-                    coefficient=Resolved(relative_ratio * 0.25),
-                ),
-                target=EffectTarget.TEAM,
-                filters=(*discharge_filters, _element_family_filter(element)),
-            )
-        )
+    changed_ratio = CHANGED_VOICE / VOICE
     changed_rule_eligible = config.cinema_level >= 6
     rules.append(
         _rule(
@@ -750,7 +694,10 @@ def compile_nangongyu(
             RuleEligibility.ELIGIBLE
             if changed_rule_eligible
             else RuleEligibility.INELIGIBLE,
-            effects=tuple(changed_rate_effects),
+            effects=(stack_effect(
+                "cinema6:changed-voice-discharge:stack-ratio", changed_source,
+                changed_ratio, changed_ratio * 0.25,
+            ),),
             conditions=(*discharge_common_conditions, _VOICE_CHANGED_MODE),
             stack_count=1,
             stack_min=1,
@@ -788,7 +735,7 @@ def compile_nangongyu(
                             reason=UnresolvedReason.MISSING_SPEC_RULE,
                             notes=(
                                 "The current request selects Nangong Yu's Cinema 6 changed-Voice Discharge, "
-                                "but its rule is disabled. The changed source ratio cannot be replaced with the normal-Voice ratio."
+                                "but its rule is disabled. The changed Voice ratio cannot be replaced with the normal-Voice ratio."
                             ),
                             original_text=_raw_cinema(raw_record, 6).description,
                         ),
@@ -805,21 +752,6 @@ def compile_nangongyu(
         cinema2.name,
         cinema2.description,
     )
-    c2_ratio_effects = tuple(
-        _modifier(
-            f"cinema2:normal-voice-ratio:{element.value.replace(':', '-')}",
-            c2_source,
-            CalculationNode.DISCHARGE_PROFICIENCY_MULTIPLIER,
-            ScenarioParameterDerivedValue(
-                parameter_id=str(_VOICE_STACKS),
-                base=Resolved(0.0),
-                coefficient=Resolved(0.10),
-            ),
-            target=EffectTarget.TEAM,
-            filters=(*discharge_filters, _element_family_filter(element)),
-        )
-        for element in _DISCHARGE_ELEMENTS
-    )
     rules.append(
         _rule(
             "cinema2:normal-voice-ratio",
@@ -829,7 +761,7 @@ def compile_nangongyu(
             RuleEligibility.ELIGIBLE
             if config.cinema_level >= 2
             else RuleEligibility.INELIGIBLE,
-            effects=tuple(c2_ratio_effects),
+            effects=(stack_effect("cinema2:normal-voice-ratio", c2_source, 0.0, 0.10),),
             conditions=discharge_common_conditions,
             not_conditions=(_VOICE_CHANGED_MODE,),
         )
@@ -1119,12 +1051,8 @@ def compile_nangongyu(
 
     if config.aria_in_team and extra_eligible:
         aria_source_templates = tuple(
-            EventTemplateId(value)
-            for value in (
-                "template:character:1501:basic-absolute-pitch-charge-3:main",
-                "template:character:1501:basic-absolute-pitch-charge-3-cooperative:main",
-                "template:character:1501:basic-absolute-pitch-enhanced:main",
-            )
+            EventTemplateId(f"template:character:1501:{key}:main")
+            for key in ARIA_THIRD_CHARGE_KEYS
         )
         aria_full_participation = ScenarioConditionId(
             "condition:character:1511:aria-full-participation"
