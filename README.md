@@ -142,6 +142,10 @@ v2 的有效词条默认读取米游社有效副属性方案；可自行勾选�
 
 扫码接口为 `POST /api/v1/miyoushe/qr/start`、`/qr/status` 与 `/qr/cancel`，查询/取消的会话标识放在 JSON 请求体中；响应禁止缓存。扫码后的角色获取请求改为 `{ "uid": "游戏UID", "qr_session": "本次会话标识" }`，与手动 `cookie` 二选一。二维码由本地 [python-qrcode](https://github.com/lincolnloop/python-qrcode) 渲染，不使用外部二维码图片服务。创建/查询协议及确认响应头的六个登录 Cookie 字段参考 [SDK 扫码实现](https://github.com/seriaati/genshin.py/blob/master/genshin/client/components/auth/subclients/app.py)、[扫码 Cookie 模型](https://github.com/seriaati/genshin.py/blob/master/genshin/models/auth/cookie.py) 和 [接口采集文档](https://github.com/UIGF-org/mihoyo-api-collect/blob/main/hoyolab/login/qrcode_hoyolab.md)。本地会话容量为20个，查询限频两秒一次；部署保持默认单进程，同一个会话的请求需要落在创建它的进程。
 
+## 视频制作
+
+制作或重剪项目视频前，请先阅读[视频制作技术规范](docs/video-production-spec.md)。文档包含系列版式、音乐卡点、数字动效、数据口径、编码参数和成片验收清单。
+
 ## Tests
 
 ```bash
